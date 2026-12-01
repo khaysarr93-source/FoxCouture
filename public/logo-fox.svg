@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <defs>
+    <linearGradient id="bgGrad" x1="12" y1="8" x2="108" y2="112" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#25201D" />
+      <stop offset="55%" stop-color="#161412" />
+      <stop offset="100%" stop-color="#0E0C0B" />
+    </linearGradient>
+    <radialGradient id="amberGlow" cx="50%" cy="44%" r="48%">
+      <stop offset="0%" stop-color="#F05A22" stop-opacity="0.28" />
+      <stop offset="65%" stop-color="#F2B866" stop-opacity="0.06" />
+      <stop offset="100%" stop-color="#161412" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="foxMain" x1="36" y1="30" x2="84" y2="80" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FF874D" />
+      <stop offset="55%" stop-color="#F05A22" />
+      <stop offset="100%" stop-color="#D94712" />
+    </linearGradient>
+    <linearGradient id="foxDark" x1="24" y1="22" x2="54" y2="76" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F05A22" />
+      <stop offset="100%" stop-color="#BA390B" />
+    </linearGradient>
+    <linearGradient id="goldGrad" x1="28" y1="90" x2="96" y2="96" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E5A855" />
+      <stop offset="50%" stop-color="#F8D290" />
+      <stop offset="100%" stop-color="#F2B866" />
+    </linearGradient>
+  </defs>
+
+  <!-- Obsidian squircle background -->
+  <rect x="2" y="2" width="116" height="116" rx="28" fill="url(#bgGrad)" />
+  <rect x="2" y="2" width="116" height="116" rx="28" fill="url(#amberGlow)" />
+  <rect x="3" y="3" width="114" height="114" rx="27" stroke="#F2B866" stroke-opacity="0.32" stroke-width="1.5" />
+
+  <!-- Faceted geometric origami fox head (symmetrical around x=60) -->
+  <!-- Outer ears -->
+  <polygon points="24,22 46,42 30,58" fill="url(#foxDark)" />
+  <polygon points="96,22 74,42 90,58" fill="#FF7A3D" />
+
+  <!-- Inner ear champagne-gold highlights -->
+  <polygon points="29,30 41,42 32,51" fill="#F2B866" fill-opacity="0.92" />
+  <polygon points="91,30 79,42 88,51" fill="#F2B866" fill-opacity="0.92" />
+
+  <!-- Sculpted upper cheekbones -->
+  <polygon points="30,58 46,42 60,64 36,78" fill="#E14A14" />
+  <polygon points="90,58 74,42 60,64 84,78" fill="#FF6E35" />
+
+  <!-- Center forehead diamond / crown -->
+  <polygon points="46,42 60,35 74,42 60,64" fill="url(#foxMain)" />
+  <!-- Subtle golden crown seam -->
+  <polyline points="46,42 60,35 74,42" stroke="#F2B866" stroke-width="0.9" stroke-opacity="0.55" fill="none" />
+
+  <!-- Cream muzzle / snout cheeks -->
+  <polygon points="36,78 60,64 60,92" fill="#FBF8F3" />
+  <polygon points="84,78 60,64 60,92" fill="#EFE7DC" />
+
+  <!-- Expressive almond eyes -->
+  <polygon points="43,60 50,62 46,66" fill="#161412" />
+  <polygon points="77,60 70,62 74,66" fill="#161412" />
+  <circle cx="45.8" cy="62.2" r="0.85" fill="#F2B866" />
+  <circle cx="74.2" cy="62.2" r="0.85" fill="#F2B866" />
+
+  <!-- Sleek dark nose diamond -->
+  <polygon points="55,85 60,81 65,85 60,93" fill="#161412" />
+  <polygon points="57.5,84.5 60,82.5 62.5,84.5 60,86" fill="#F2B866" fill-opacity="0.45" />
+
+  <!-- Couture signature: delicate sweeping golden stitch & sleek needle -->
+  <path d="M 27 95 Q 60 110 89 95" stroke="url(#goldGrad)" stroke-width="2" stroke-linecap="round" stroke-dasharray="3.5 3" />
+  <!-- Tiny diagonal golden needle at top-right of stitch -->
+  <g transform="translate(89, 95) rotate(-32)">
+    <polygon points="0,-1 13,-1.2 17,0 13,1.2 0,1" fill="#F2B866" />
+    <ellipse cx="2.5" cy="0" rx="1.4" ry="0.45" fill="#161412" />
+  </g>
+</svg>

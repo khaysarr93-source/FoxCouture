@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useStore } from '../store';
 import FoxLogo from './FoxLogo';
 import RegisterScreen from './RegisterScreen';
@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import {
   COUNTRY_CODES,
+  consumeOAuthErrorFromUrl,
   normalizePhone,
   phonesMatch,
   sendPhoneOtpSupabase,
@@ -59,6 +60,13 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const [needsGoogleSetup, setNeedsGoogleSetup] = useState(false);
+
+  useEffect(() => {
+    const oauthErr = consumeOAuthErrorFromUrl();
+    if (oauthErr) {
+      setErrorMsg(oauthErr);
+    }
+  }, []);
 
   const activeTenant = tenants.find((t) => t.id === currentTenantId);
 
@@ -515,15 +523,26 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
                   <p className="leading-relaxed">{errorMsg}</p>
                 </div>
                 {needsGoogleSetup && (
-                  <a
-                    href="https://supabase.com/dashboard/project/ttctagiehgusgoksctxv/auth/providers"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#F05A22] hover:underline pl-6"
-                  >
-                    <span>Activer Google dans Supabase Auth Providers</span>
-                    <ExternalLink className="w-3 h-3" />
-                  </a>
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pl-6">
+                    <a
+                      href="https://supabase.com/dashboard/project/ttctagiehgusgoksctxv/auth/providers"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#F05A22] hover:underline"
+                    >
+                      <span>Activer Google (Auth Providers)</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                    <a
+                      href="https://supabase.com/dashboard/project/ttctagiehgusgoksctxv/auth/url-configuration"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#F05A22] hover:underline"
+                    >
+                      <span>Configurer l'URL du site hébergé</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  </div>
                 )}
               </div>
             )}

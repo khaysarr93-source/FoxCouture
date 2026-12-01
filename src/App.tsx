@@ -50,7 +50,9 @@ import PWAInstallPrompt from './components/PWAInstallPrompt';
 import NetworkStatusBadge from './components/NetworkStatusBadge';
 import LiveClock from './components/LiveClock';
 import { supabase, isSupabaseConfigured } from './lib/supabase';
-import { phonesMatch } from './lib/auth';
+import { cleanOAuthParamsFromUrl, hasOAuthCallbackInUrl, phonesMatch } from './lib/auth';
+import { pushTenantToSupabase } from './lib/sync';
+import { AppSettings, Employe } from './types';
 
 
 export type ActiveTab = 
@@ -89,6 +91,15 @@ function MainAppContent() {
     return stored ? JSON.parse(stored) : null;
   });
 
+  const [oauthPending, setOauthPending] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return (
+      isSupabaseConfigured &&
+      !localStorage.getItem('fox_couture_current_user') &&
+      hasOAuthCallbackInUrl()
+    );
+  });
+
   const handleLoginSuccess = (user: any) => {
     setCurrentUser(user);
     localStorage.setItem('fox_couture_current_user', JSON.stringify(user));
@@ -122,10 +133,18 @@ function MainAppContent() {
   useEffect(() => {
     if (!isSupabaseConfigured) return;
 
+    const timeoutId = oauthPending
+      ? window.setTimeout(() => setOauthPending(false), 6000)
+      : undefined;
+
     const applySupabaseSession = (session: any) => {
       if (!session?.user) return;
       const existingStored = localStorage.getItem('fox_couture_current_user');
-      if (existingStored) return;
+      if (existingStored) {
+        cleanOAuthParamsFromUrl();
+        setOauthPending(false);
+        return;
+      }
 
       const supaUser = session.user;
       const meta = supaUser.user_metadata || {};
@@ -133,6 +152,7 @@ function MainAppContent() {
       const parts = fullName.trim().split(/\s+/);
       const email = supaUser.email?.toLowerCase() || '';
       const phone = supaUser.phone || meta.phone || '';
+      const avatarUrl = (meta.avatar_url || meta.picture || undefined) as string | undefined;
 
       const matched = tenants.find(
         (t) =>
@@ -158,7 +178,60 @@ function MainAppContent() {
             motDePasse: `oauth-${supaUser.id.slice(0, 8)}`,
           },
         });
+
+        const ownerEmployee: Employe = {
+          id: `emp-owner-${Date.now()}`,
+          prenom: parts[0] || 'Artisan',
+          nom: parts.slice(1).join(' ') || 'Gérant',
+          role: 'chef_atelier',
+          specialite: ['Direction', 'Coupe', 'Essayage'],
+          statut: 'actif',
+          chargeTravail: 0,
+          avatarColor: 'bg-[#F05A22] text-white',
+          telephone: phone || '',
+          email: email || `${phone.replace(/\D/g, '')}@phone.foxcouture.local`,
+          motDePasse: `oauth-${supaUser.id.slice(0, 8)}`,
+          roleSaaS: 'tenant_admin',
+          accesActif: true,
+        };
+
+        const newSettings: AppSettings = {
+          ...settings,
+          raisonSociale: atelierName,
+          telephone: phone || settings.telephone,
+          emailAtelier: email || settings.emailAtelier,
+        };
+
         localStorage.setItem(`fox_couture_${created.id}_production_mode`, 'true');
+        localStorage.setItem(`fox_couture_${created.id}_settings`, JSON.stringify(newSettings));
+        localStorage.setItem(`fox_couture_${created.id}_employes`, JSON.stringify([ownerEmployee]));
+        localStorage.setItem(`fox_couture_${created.id}_clients`, JSON.stringify([]));
+        localStorage.setItem(`fox_couture_${created.id}_mesures`, JSON.stringify([]));
+        localStorage.setItem(`fox_couture_${created.id}_commandes`, JSON.stringify([]));
+        localStorage.setItem(`fox_couture_${created.id}_tissus`, JSON.stringify([]));
+        localStorage.setItem(`fox_couture_${created.id}_fournisseurs`, JSON.stringify([]));
+        localStorage.setItem(`fox_couture_${created.id}_rendezvous`, JSON.stringify([]));
+        localStorage.setItem(`fox_couture_${created.id}_factures`, JSON.stringify([]));
+        localStorage.setItem(`fox_couture_${created.id}_retouches`, JSON.stringify([]));
+        localStorage.setItem(`fox_couture_${created.id}_notifications`, JSON.stringify([]));
+
+        pushTenantToSupabase(created.id, {
+          settings: newSettings,
+          clients: [],
+          ficheMesures: [],
+          commandes: [],
+          tissus: [],
+          fournisseurs: [],
+          employes: [ownerEmployee],
+          rendezVous: [],
+          factures: [],
+          retouches: [],
+          sessionsCaisse: [],
+          ticketsCaisse: [],
+          sortiesCaisse: [],
+          notifications: [],
+        }).catch(() => {});
+
         setCurrentTenantId(created.id);
       }
 
@@ -169,20 +242,30 @@ function MainAppContent() {
         nom: parts.slice(1).join(' '),
         email: email || undefined,
         telephone: phone || undefined,
+        avatarUrl,
         roleSaaS: 'tenant_admin',
         avatarColor: 'bg-[#F05A22] text-white',
       });
+
+      cleanOAuthParamsFromUrl();
+      setOauthPending(false);
+      if (timeoutId) window.clearTimeout(timeoutId);
     };
 
     supabase.auth.getSession().then(({ data }) => {
       if (data?.session) applySupabaseSession(data.session);
     });
 
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (session) applySupabaseSession(session);
+    const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
+      if (session) {
+        applySupabaseSession(session);
+      } else if (event === 'INITIAL_SESSION') {
+        setOauthPending(false);
+      }
     });
 
     return () => {
+      if (timeoutId) window.clearTimeout(timeoutId);
       listener.subscription.unsubscribe();
     };
   }, [tenants.length]);
@@ -212,6 +295,23 @@ function MainAppContent() {
     setActiveTab(tab);
     setIsMobileDrawerOpen(false);
   };
+
+  if (!currentUser && oauthPending) {
+    return (
+      <div className="min-h-screen bg-[#FBF8F3] flex items-center justify-center p-6">
+        <div className="bg-white rounded-3xl border border-stone-200/80 shadow-[0_24px_60px_-20px_rgba(25,23,22,0.16)] px-8 py-10 flex flex-col items-center gap-5 max-w-sm w-full text-center animate-fox-pop">
+          <FoxLogo size="lg" />
+          <div className="flex items-center gap-3 text-sm font-bold text-[#191716]">
+            <span className="w-4 h-4 rounded-full border-2 border-[#F05A22] border-t-transparent animate-spin" />
+            <span>Connexion avec Google en cours...</span>
+          </div>
+          <p className="text-xs text-stone-500 leading-relaxed">
+            Finalisation de votre session atelier sécurisée.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   if (!currentUser) {
     return <LoginScreen onLoginSuccess={handleLoginSuccess} />;
@@ -446,10 +546,26 @@ function MainAppContent() {
 
             {/* Avatar utilisateur */}
             <div
-              className="hidden sm:flex w-9 h-9 rounded-full bg-gradient-to-br from-[#FF7A3D] to-[#F05A22] text-white font-bold text-xs items-center justify-center shadow-[0_4px_12px_-2px_rgba(240,90,34,0.45)] ring-2 ring-white select-none"
-              title={currentUser?.nom || currentUser?.email || 'Utilisateur'}
+              className="hidden sm:flex w-9 h-9 rounded-full overflow-hidden bg-gradient-to-br from-[#FF7A3D] to-[#F05A22] text-white font-bold text-xs items-center justify-center shadow-[0_4px_12px_-2px_rgba(240,90,34,0.45)] ring-2 ring-white select-none"
+              title={
+                [currentUser?.prenom, currentUser?.nom].filter(Boolean).join(' ') ||
+                currentUser?.email ||
+                'Utilisateur'
+              }
             >
-              {(currentUser?.nom || currentUser?.email || 'FC').slice(0, 2).toUpperCase()}
+              {currentUser?.avatarUrl ? (
+                <img
+                  src={currentUser.avatarUrl}
+                  alt={currentUser.prenom || 'Profil'}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                (
+                  (currentUser?.prenom?.[0] || '') + (currentUser?.nom?.[0] || '') ||
+                  (currentUser?.email || 'FC').slice(0, 2)
+                ).toUpperCase()
+              )}
             </div>
 
           </div>

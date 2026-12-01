@@ -31,6 +31,79 @@ export function phonesMatch(a?: string, b?: string): boolean {
   return false;
 }
 
+export function hasOAuthCallbackInUrl(): boolean {
+  if (typeof window === 'undefined') return false;
+  const searchParams = new URLSearchParams(window.location.search);
+  return (
+    searchParams.has('code') ||
+    window.location.hash.includes('access_token=')
+  );
+}
+
+export function cleanOAuthParamsFromUrl(): void {
+  if (typeof window === 'undefined') return;
+  const url = new URL(window.location.href);
+  const oauthQueryKeys = ['code', 'state', 'error', 'error_description', 'error_code'];
+  let modified = false;
+
+  for (const key of oauthQueryKeys) {
+    if (url.searchParams.has(key)) {
+      url.searchParams.delete(key);
+      modified = true;
+    }
+  }
+
+  const hash = url.hash || '';
+  const oauthHashKeys = [
+    'access_token=',
+    'refresh_token=',
+    'provider_token=',
+    'expires_in=',
+    'token_type=',
+    'error=',
+    'error_description=',
+  ];
+  const hasOAuthHash = oauthHashKeys.some((k) => hash.includes(k));
+
+  if (modified || hasOAuthHash) {
+    const cleanSearch = url.searchParams.toString();
+    const cleanUrl = url.pathname + (cleanSearch ? `?${cleanSearch}` : '');
+    window.history.replaceState({}, document.title, cleanUrl || '/');
+  }
+}
+
+export function consumeOAuthErrorFromUrl(): string | null {
+  if (typeof window === 'undefined') return null;
+
+  const searchParams = new URLSearchParams(window.location.search);
+  const hashRaw = window.location.hash.startsWith('#')
+    ? window.location.hash.slice(1)
+    : window.location.hash;
+  const hashParams = new URLSearchParams(hashRaw);
+
+  const error = searchParams.get('error') || hashParams.get('error');
+  const errorDesc =
+    searchParams.get('error_description') || hashParams.get('error_description');
+
+  if (!error && !errorDesc) return null;
+
+  cleanOAuthParamsFromUrl();
+
+  const rawDesc = errorDesc
+    ? decodeURIComponent(errorDesc.replace(/\+/g, ' '))
+    : '';
+  const combined = `${error || ''} ${rawDesc}`.toLowerCase();
+
+  if (error === 'access_denied' || combined.includes('access_denied')) {
+    return 'Connexion Google annulée.';
+  }
+  if (combined.includes('redirect') || combined.includes('url')) {
+    return "URL de redirection non autorisée : ajoutez l'URL de votre site hébergé dans Supabase → Authentication → URL Configuration.";
+  }
+
+  return rawDesc || error || 'Erreur lors de la connexion Google.';
+}
+
 export async function signInWithGoogleSupabase(): Promise<{
   ok: boolean;
   needsProviderSetup?: boolean;
@@ -39,7 +112,8 @@ export async function signInWithGoogleSupabase(): Promise<{
   if (!isSupabaseConfigured) {
     return {
       ok: false,
-      message: 'Supabase non configuré (.env requis pour la connexion Google).',
+      message:
+        "Variables Supabase absentes sur l'hébergement. Ajoutez VITE_SUPABASE_URL et VITE_SUPABASE_ANON_KEY dans les paramètres de votre hébergeur (Vercel / Netlify) puis redéployez.",
     };
   }
 
@@ -68,6 +142,10 @@ export async function signInWithGoogleSupabase(): Promise<{
       provider: 'google',
       options: {
         redirectTo: typeof window !== 'undefined' ? window.location.origin : undefined,
+        queryParams: {
+          access_type: 'offline',
+          prompt: 'select_account',
+        },
       },
     });
 
