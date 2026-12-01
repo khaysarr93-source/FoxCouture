@@ -209,16 +209,16 @@ export default function StockSection() {
 
         <div className={`rounded-3xl p-5 flex items-center justify-between border transition ${
           lowStockCount > 0
-            ? 'bg-gradient-to-br from-[#FFF9EC] to-[#F7EED6] border-amber-200/70 shadow-xs'
+            ? 'bg-gradient-to-br from-[#FFF9EC] to-[#F7EED6] dark:from-[#2C2214] dark:to-[#1F1810] border-amber-200/70 dark:border-amber-500/35 shadow-xs'
             : 'card-fox'
         }`}>
           <div>
-            <span className="text-xs text-[#8C6D32] font-semibold block">Alertes stock bas</span>
-            <span className="text-2xl sm:text-3xl font-extrabold font-display text-[#191716] tabular mt-1 block">
+            <span className={`text-xs font-semibold block ${lowStockCount > 0 ? 'text-[#8C6D32] dark:text-[#F2B866]' : 'text-stone-500 dark:text-stone-400'}`}>Alertes stock bas</span>
+            <span className={`text-2xl sm:text-3xl font-extrabold font-display tabular mt-1 block ${lowStockCount > 0 ? 'text-[#191716] dark:text-[#FFF8EB]' : 'text-[#191716] dark:text-[#F5F0EA]'}`}>
               {lowStockCount}
             </span>
           </div>
-          <span className="w-10 h-10 rounded-2xl bg-amber-500/15 flex items-center justify-center text-amber-700">
+          <span className="w-10 h-10 rounded-2xl bg-amber-500/15 dark:bg-amber-400/15 flex items-center justify-center text-amber-700 dark:text-amber-300">
             <AlertTriangle className="w-5 h-5" />
           </span>
         </div>
@@ -238,11 +238,11 @@ export default function StockSection() {
 
       {/* Sub Tabs Controller */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 card-fox p-4">
-        <div className="flex items-center gap-1.5 bg-[#FBF8F3] p-1.5 rounded-2xl border border-stone-200/60">
+        <div className="flex items-center gap-1.5 bg-[#FBF8F3] dark:bg-[#14110F] p-1.5 rounded-2xl border border-stone-200/60 dark:border-white/10">
           <button
             onClick={() => { setActiveSubTab('tissus'); setSearchTerm(''); }}
             className={`px-4 py-2 text-xs font-bold rounded-xl transition cursor-pointer ${
-              activeSubTab === 'tissus' ? 'bg-[#191716] text-white shadow-xs' : 'text-stone-600 hover:bg-stone-200/50'
+              activeSubTab === 'tissus' ? 'bg-[#191716] dark:bg-[#F05A22] text-white shadow-xs' : 'text-stone-600 dark:text-stone-300 hover:bg-stone-200/50 dark:hover:bg-white/10'
             }`}
           >
             Tissus & Fournitures ({tissus.length})
@@ -250,7 +250,7 @@ export default function StockSection() {
           <button
             onClick={() => { setActiveSubTab('fournisseurs'); setSearchTerm(''); }}
             className={`px-4 py-2 text-xs font-bold rounded-xl transition cursor-pointer ${
-              activeSubTab === 'fournisseurs' ? 'bg-[#191716] text-white shadow-xs' : 'text-stone-600 hover:bg-stone-200/50'
+              activeSubTab === 'fournisseurs' ? 'bg-[#191716] dark:bg-[#F05A22] text-white shadow-xs' : 'text-stone-600 dark:text-stone-300 hover:bg-stone-200/50 dark:hover:bg-white/10'
             }`}
           >
             Fournisseurs ({fournisseurs.length})
@@ -296,8 +296,8 @@ export default function StockSection() {
                   onClick={() => setCategoryFilter(cat.id)}
                   className={`px-3 py-1.5 text-xs font-semibold rounded-xl transition cursor-pointer ${
                     categoryFilter === cat.id 
-                      ? 'bg-stone-900 text-white shadow-xs' 
-                      : 'bg-stone-50 text-stone-600 hover:bg-stone-100'
+                      ? 'bg-stone-900 dark:bg-[#F05A22] text-white shadow-xs' 
+                      : 'bg-stone-50 dark:bg-[#231F1C] text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-white/10'
                   }`}
                 >
                   {cat.label} ({count})
@@ -340,11 +340,11 @@ export default function StockSection() {
                         </div>
                         
                         {lowStock ? (
-                          <span className="text-[10px] font-bold text-rose-600 bg-rose-50 border border-rose-200/80 px-2 py-0.5 rounded-full flex items-center gap-1 shrink-0">
+                          <span className="text-[10px] font-bold text-rose-600 dark:text-rose-300 bg-rose-50 dark:bg-rose-500/20 border border-rose-200/80 dark:border-rose-500/30 px-2 py-0.5 rounded-full flex items-center gap-1 shrink-0">
                             <AlertTriangle className="h-3 w-3" /> Stock bas
                           </span>
                         ) : (
-                          <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2 py-0.5 rounded-full shrink-0">
+                          <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-500/20 border border-emerald-200/80 dark:border-emerald-500/30 px-2 py-0.5 rounded-full shrink-0">
                             Disponible
                           </span>
                         )}
@@ -361,8 +361,8 @@ export default function StockSection() {
                       {/* Stock level bar */}
                       <div className="space-y-2 bg-[#FBF8F3] p-3.5 rounded-2xl border border-stone-200/60">
                         <div className="flex justify-between text-xs font-semibold">
-                          <span className="text-stone-500">Stock dispo :</span>
-                          <span className={`font-mono font-bold ${lowStock ? 'text-rose-600' : 'text-stone-900'}`}>
+                          <span className="text-stone-500 dark:text-stone-400">Stock dispo :</span>
+                          <span className={`font-mono font-bold ${lowStock ? 'text-rose-600 dark:text-rose-400' : 'text-stone-900 dark:text-[#F5F0EA]'}`}>
                             {t.quantiteDisponible} {t.unite || 'm'}
                           </span>
                         </div>

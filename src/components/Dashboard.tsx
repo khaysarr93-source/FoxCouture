@@ -301,23 +301,23 @@ export default function Dashboard({ setActiveTab, onNewOrder }: DashboardProps) 
         {/* KPI 4 : Stock bas */}
         <div
           onClick={() => setActiveTab('stocks')}
-          className="group relative overflow-hidden bg-gradient-to-br from-[#FFF9EC] to-[#F7EED6] rounded-3xl p-6 shadow-[0_8px_24px_-12px_rgba(180,130,40,0.22)] border border-amber-200/70 hover:border-amber-300 hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between min-h-[158px] cursor-pointer"
+          className="group relative overflow-hidden bg-gradient-to-br from-[#FFF9EC] to-[#F7EED6] dark:from-[#2C2214] dark:to-[#1F1810] rounded-3xl p-6 shadow-[0_8px_24px_-12px_rgba(180,130,40,0.22)] border border-amber-200/70 dark:border-amber-500/35 hover:border-amber-300 dark:hover:border-amber-400/50 hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between min-h-[158px] cursor-pointer"
         >
           <div className="flex items-center justify-between">
-            <span className="text-xs text-[#8C6D32] font-semibold">Stock bas</span>
-            <span className="w-8 h-8 rounded-xl bg-amber-500/15 flex items-center justify-center text-amber-700 group-hover:scale-110 transition-transform">
+            <span className="text-xs text-[#8C6D32] dark:text-[#F2B866] font-semibold">Stock bas</span>
+            <span className="w-8 h-8 rounded-xl bg-amber-500/15 dark:bg-amber-400/15 flex items-center justify-center text-amber-700 dark:text-amber-300 group-hover:scale-110 transition-transform">
               <AlertTriangle className="w-4 h-4" />
             </span>
           </div>
           
           <div className="my-2 tabular">
-            <div className="text-2xl sm:text-3xl font-extrabold text-[#191716] tracking-tight font-display flex items-baseline gap-2">
+            <div className="text-2xl sm:text-3xl font-extrabold text-[#191716] dark:text-[#FFF8EB] tracking-tight font-display flex items-baseline gap-2">
               <span>{displayLowStockCount}</span>
-              <span className="text-base font-bold text-[#7A5E28]">articles</span>
+              <span className="text-base font-bold text-[#7A5E28] dark:text-[#E5C17B]">articles</span>
             </div>
           </div>
 
-          <span className="text-[11px] text-[#8C6D32] font-semibold truncate block">
+          <span className="text-[11px] text-[#8C6D32] dark:text-[#F2B866] font-semibold truncate block">
             {displayLowStockText}
           </span>
         </div>

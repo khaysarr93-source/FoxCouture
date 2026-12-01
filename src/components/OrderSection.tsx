@@ -93,17 +93,17 @@ function formatShortDayMonth(dateStr?: string): string {
 }
 
 function getDeliveryChipClass(dateStr?: string, statut?: StatutCommande, priorite?: 'normale' | 'urgente'): string {
-  if (statut === 'livre') return 'bg-stone-100 text-stone-600';
-  if (priorite === 'urgente') return 'bg-rose-100/90 text-rose-800';
-  if (!dateStr) return 'bg-stone-100 text-stone-600';
+  if (statut === 'livre') return 'bg-stone-100 dark:bg-white/10 text-stone-600 dark:text-stone-300';
+  if (priorite === 'urgente') return 'bg-rose-100/90 dark:bg-rose-500/20 text-rose-800 dark:text-rose-200 border border-transparent dark:border-rose-500/30';
+  if (!dateStr) return 'bg-stone-100 dark:bg-white/10 text-stone-600 dark:text-stone-300';
   const d = new Date(dateStr);
-  if (Number.isNaN(d.getTime())) return 'bg-stone-100 text-stone-600';
+  if (Number.isNaN(d.getTime())) return 'bg-stone-100 dark:bg-white/10 text-stone-600 dark:text-stone-300';
   const now = new Date();
   now.setHours(0, 0, 0, 0);
   const diffDays = Math.ceil((d.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
-  if (diffDays <= 0) return 'bg-rose-100/90 text-rose-800';
-  if (diffDays <= 3) return 'bg-amber-100/90 text-amber-900';
-  return 'bg-emerald-100/80 text-emerald-900';
+  if (diffDays <= 0) return 'bg-rose-100/90 dark:bg-rose-500/20 text-rose-800 dark:text-rose-200 border border-transparent dark:border-rose-500/30';
+  if (diffDays <= 3) return 'bg-amber-100/90 dark:bg-amber-500/20 text-amber-900 dark:text-amber-200 border border-transparent dark:border-amber-500/30';
+  return 'bg-emerald-100/80 dark:bg-emerald-500/20 text-emerald-900 dark:text-emerald-200 border border-transparent dark:border-emerald-500/30';
 }
 
 export default function OrderSection({ initialCreateMode = false, onConsumeCreateMode }: OrderSectionProps) {
@@ -428,7 +428,7 @@ export default function OrderSection({ initialCreateMode = false, onConsumeCreat
               {solde.toLocaleString('fr-FR')} F
             </span>
           ) : (
-            <span className="font-bold text-emerald-700">Soldé ✓</span>
+            <span className="font-bold text-emerald-700 dark:text-emerald-400">Soldé ✓</span>
           )}
         </div>
       </div>
@@ -476,7 +476,7 @@ export default function OrderSection({ initialCreateMode = false, onConsumeCreat
             setTailorFilter('all');
             setPeriodFilter('all');
           }}
-          className="bg-[#191716] text-white rounded-full px-4 py-2 text-xs font-bold shadow-xs cursor-pointer tabular"
+          className="bg-[#191716] dark:bg-[#F05A22] text-white rounded-full px-4 py-2 text-xs font-bold shadow-xs cursor-pointer tabular"
         >
           Toutes · {filteredOrders.length}
         </button>
@@ -484,7 +484,7 @@ export default function OrderSection({ initialCreateMode = false, onConsumeCreat
         <select
           value={tailorFilter}
           onChange={(e) => setTailorFilter(e.target.value)}
-          className="bg-[#EFEAE1] hover:bg-[#E7E0D3] border-0 rounded-full px-4 py-2 text-xs font-semibold text-stone-800 cursor-pointer"
+          className="bg-[#EFEAE1] dark:bg-[#231F1C] hover:bg-[#E7E0D3] dark:hover:bg-[#2E2925] border-0 dark:border dark:border-white/10 rounded-full px-4 py-2 text-xs font-semibold text-stone-800 dark:text-[#F5F0EA] cursor-pointer"
         >
           <option value="all">Mes tailleurs</option>
           {employes.map((emp) => (
@@ -497,7 +497,7 @@ export default function OrderSection({ initialCreateMode = false, onConsumeCreat
         <select
           value={periodFilter}
           onChange={(e) => setPeriodFilter(e.target.value as any)}
-          className="bg-[#EFEAE1] hover:bg-[#E7E0D3] border-0 rounded-full px-4 py-2 text-xs font-semibold text-stone-800 cursor-pointer"
+          className="bg-[#EFEAE1] dark:bg-[#231F1C] hover:bg-[#E7E0D3] dark:hover:bg-[#2E2925] border-0 dark:border dark:border-white/10 rounded-full px-4 py-2 text-xs font-semibold text-stone-800 dark:text-[#F5F0EA] cursor-pointer"
         >
           <option value="all">Toutes les dates</option>
           <option value="week">Cette semaine</option>
@@ -505,14 +505,14 @@ export default function OrderSection({ initialCreateMode = false, onConsumeCreat
           <option value="late">En retard</option>
         </select>
 
-        <div className="bg-[#EFEAE1] p-1 rounded-full flex items-center">
+        <div className="bg-[#EFEAE1] dark:bg-[#231F1C] border border-transparent dark:border-white/10 p-1 rounded-full flex items-center">
           <button
             type="button"
             onClick={() => setViewMode('kanban')}
             className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition cursor-pointer ${
               viewMode === 'kanban'
-                ? 'bg-white text-[#191716] shadow-xs'
-                : 'text-stone-600 hover:text-[#191716]'
+                ? 'bg-white dark:bg-[#F05A22] text-[#191716] dark:text-white shadow-xs'
+                : 'text-stone-600 dark:text-stone-300 hover:text-[#191716] dark:hover:text-white'
             }`}
           >
             Kanban
@@ -522,8 +522,8 @@ export default function OrderSection({ initialCreateMode = false, onConsumeCreat
             onClick={() => setViewMode('liste')}
             className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition cursor-pointer ${
               viewMode === 'liste'
-                ? 'bg-white text-[#191716] shadow-xs'
-                : 'text-stone-600 hover:text-[#191716]'
+                ? 'bg-white dark:bg-[#F05A22] text-[#191716] dark:text-white shadow-xs'
+                : 'text-stone-600 dark:text-stone-300 hover:text-[#191716] dark:hover:text-white'
             }`}
           >
             Liste

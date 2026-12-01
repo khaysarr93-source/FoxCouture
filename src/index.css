@@ -375,7 +375,9 @@ html.dark .bg-stone-50\/50:not([class*="dark:bg-"]),
 html.dark .bg-stone-100:not([class*="dark:bg-"]),
 html.dark .bg-stone-100\/80:not([class*="dark:bg-"]),
 html.dark .bg-\[\#F5F1E9\]:not([class*="dark:bg-"]),
-html.dark .bg-\[\#EFEAE1\]:not([class*="dark:bg-"]) {
+html.dark .bg-\[\#EFEAE1\]:not([class*="dark:bg-"]),
+html.dark .bg-\[\#EDE8E0\]:not([class*="dark:bg-"]),
+html.dark .bg-\[\#FAF6F0\]:not([class*="dark:bg-"]) {
   background-color: #231F1C;
 }
 
@@ -388,25 +390,35 @@ html.dark .bg-stone-200\/70:not([class*="dark:bg-"]) {
 html.dark .bg-emerald-50:not([class*="dark:bg-"]),
 html.dark .bg-emerald-50\/85:not([class*="dark:bg-"]),
 html.dark .bg-emerald-100:not([class*="dark:bg-"]),
+html.dark .bg-emerald-100\/90:not([class*="dark:bg-"]),
+html.dark .bg-emerald-100\/80:not([class*="dark:bg-"]),
 html.dark .bg-\[\#E8F5EE\]:not([class*="dark:bg-"]) {
-  background-color: rgba(16, 185, 129, 0.14);
+  background-color: rgba(16, 185, 129, 0.2);
 }
 
 html.dark .bg-amber-50:not([class*="dark:bg-"]),
 html.dark .bg-amber-100:not([class*="dark:bg-"]),
+html.dark .bg-amber-100\/90:not([class*="dark:bg-"]),
+html.dark .bg-amber-100\/80:not([class*="dark:bg-"]),
 html.dark .bg-\[\#FCF5D9\]:not([class*="dark:bg-"]) {
-  background-color: rgba(245, 158, 11, 0.15);
+  background-color: rgba(245, 158, 11, 0.22);
 }
 
 html.dark .bg-rose-50:not([class*="dark:bg-"]),
-html.dark .bg-rose-100:not([class*="dark:bg-"]) {
-  background-color: rgba(244, 63, 94, 0.15);
+html.dark .bg-rose-100:not([class*="dark:bg-"]),
+html.dark .bg-rose-100\/90:not([class*="dark:bg-"]),
+html.dark .bg-rose-100\/80:not([class*="dark:bg-"]) {
+  background-color: rgba(244, 63, 94, 0.22);
 }
 
 html.dark .bg-orange-50:not([class*="dark:bg-"]),
+html.dark .bg-orange-100:not([class*="dark:bg-"]),
+html.dark .bg-orange-100\/90:not([class*="dark:bg-"]),
 html.dark .bg-\[\#FFEDE5\]:not([class*="dark:bg-"]),
+html.dark .bg-\[\#FFEDE5\]\/70:not([class*="dark:bg-"]),
+html.dark .bg-\[\#FDF4EE\]:not([class*="dark:bg-"]),
 html.dark .bg-\[\#FCECE4\]:not([class*="dark:bg-"]) {
-  background-color: rgba(240, 90, 34, 0.16);
+  background-color: rgba(240, 90, 34, 0.2);
 }
 
 html.dark .bg-blue-50:not([class*="dark:bg-"]),
@@ -421,7 +433,11 @@ html.dark .bg-purple-50:not([class*="dark:bg-"]) {
 
 /* États hover des lignes et boutons légers */
 html.dark .hover\:bg-stone-50:not([class*="dark:hover:bg-"]):hover,
+html.dark .hover\:bg-stone-50\/70:not([class*="dark:hover:bg-"]):hover,
 html.dark .hover\:bg-stone-100:not([class*="dark:hover:bg-"]):hover,
+html.dark .hover\:bg-stone-200:not([class*="dark:hover:bg-"]):hover,
+html.dark .hover\:bg-stone-200\/50:not([class*="dark:hover:bg-"]):hover,
+html.dark .hover\:bg-\[\#E7E0D3\]:not([class*="dark:hover:bg-"]):hover,
 html.dark .hover\:bg-\[\#FBF8F3\]:not([class*="dark:hover:bg-"]):hover,
 html.dark .hover\:bg-white:not([class*="dark:hover:bg-"]):hover {
   background-color: #2A2521;
@@ -452,10 +468,18 @@ html.dark .text-stone-500:not([class*="dark:text-"]) {
 }
 
 /* Textes des pastilles colorées */
+html.dark .text-emerald-600:not([class*="dark:text-"]),
+html.dark .text-emerald-700:not([class*="dark:text-"]),
 html.dark .text-emerald-800:not([class*="dark:text-"]),
 html.dark .text-emerald-900:not([class*="dark:text-"]),
 html.dark .text-\[\#1B5E3A\]:not([class*="dark:text-"]) {
   color: #6EE7B7;
+}
+
+html.dark .text-amber-700:not([class*="dark:text-"]),
+html.dark .text-\[\#8C6D32\]:not([class*="dark:text-"]),
+html.dark .text-\[\#7A5E28\]:not([class*="dark:text-"]) {
+  color: #F2B866;
 }
 
 html.dark .text-amber-800:not([class*="dark:text-"]),
@@ -464,12 +488,14 @@ html.dark .text-\[\#9A6B13\]:not([class*="dark:text-"]) {
   color: #FCD34D;
 }
 
+html.dark .text-rose-600:not([class*="dark:text-"]),
 html.dark .text-rose-800:not([class*="dark:text-"]),
 html.dark .text-rose-700:not([class*="dark:text-"]) {
   color: #FDA4AF;
 }
 
 html.dark .text-orange-800:not([class*="dark:text-"]),
+html.dark .text-orange-900:not([class*="dark:text-"]),
 html.dark .text-\[\#C84B18\]:not([class*="dark:text-"]) {
   color: #FDBA74;
 }
