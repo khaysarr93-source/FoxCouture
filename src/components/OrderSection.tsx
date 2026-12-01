@@ -30,11 +30,11 @@ const KANBAN_COLUMNS: {
   bgClass: string;
   matches: StatutCommande[];
 }[] = [
-  { key: 'confirmee', title: 'Confirmée', bgClass: 'bg-[#EFEAE1]', matches: ['confirmee', 'attente', 'devis'] },
-  { key: 'en_coupe', title: 'En coupe', bgClass: 'bg-[#FCECE4]', matches: ['en_coupe'] },
-  { key: 'en_assemblage', title: 'Assemblage', bgClass: 'bg-[#FCF5D9]', matches: ['en_assemblage', 'production'] },
-  { key: 'essayage', title: 'Essayage', bgClass: 'bg-[#E8F5EE]', matches: ['essayage'] },
-  { key: 'pret', title: 'Prête / livrée', bgClass: 'bg-[#EDF2F7]', matches: ['pret', 'livre'] },
+  { key: 'confirmee', title: 'Confirmée', bgClass: 'bg-[#EFEAE1] dark:bg-[#201D1A]', matches: ['confirmee', 'attente', 'devis'] },
+  { key: 'en_coupe', title: 'En coupe', bgClass: 'bg-[#FCECE4] dark:bg-[#2A1D17]', matches: ['en_coupe'] },
+  { key: 'en_assemblage', title: 'Assemblage', bgClass: 'bg-[#FCF5D9] dark:bg-[#282216]', matches: ['en_assemblage', 'production'] },
+  { key: 'essayage', title: 'Essayage', bgClass: 'bg-[#E8F5EE] dark:bg-[#17261F]', matches: ['essayage'] },
+  { key: 'pret', title: 'Prête / livrée', bgClass: 'bg-[#EDF2F7] dark:bg-[#1A212B]', matches: ['pret', 'livre'] },
 ];
 
 const AVATAR_PALETTE = [
@@ -66,22 +66,22 @@ function getStageIndex(statut: StatutCommande): number {
 function getStageBadge(statut: StatutCommande): { label: string; className: string } {
   switch (statut) {
     case 'en_coupe':
-      return { label: 'En coupe', className: 'bg-[#FCECE4] text-[#C84B18]' };
+      return { label: 'En coupe', className: 'bg-[#FCECE4] dark:bg-[#F05A22]/20 text-[#C84B18] dark:text-[#FF9E70]' };
     case 'en_assemblage':
     case 'production':
-      return { label: 'Assemblage', className: 'bg-[#FCF5D9] text-[#9A6B13]' };
+      return { label: 'Assemblage', className: 'bg-[#FCF5D9] dark:bg-amber-500/20 text-[#9A6B13] dark:text-amber-300' };
     case 'essayage':
-      return { label: 'Essayage', className: 'bg-[#E8F5EE] text-[#1B5E3A]' };
+      return { label: 'Essayage', className: 'bg-[#E8F5EE] dark:bg-emerald-500/20 text-[#1B5E3A] dark:text-emerald-300' };
     case 'pret':
-      return { label: 'Prête', className: 'bg-emerald-100 text-emerald-900' };
+      return { label: 'Prête', className: 'bg-emerald-100 dark:bg-emerald-500/25 text-emerald-900 dark:text-emerald-200' };
     case 'livre':
-      return { label: 'Livrée', className: 'bg-stone-200 text-stone-800' };
+      return { label: 'Livrée', className: 'bg-stone-200 dark:bg-white/10 text-stone-800 dark:text-stone-200' };
     case 'devis':
-      return { label: 'Brouillon', className: 'bg-stone-100 text-stone-600' };
+      return { label: 'Brouillon', className: 'bg-stone-100 dark:bg-white/10 text-stone-600 dark:text-stone-300' };
     case 'annule':
-      return { label: 'Annulée', className: 'bg-rose-100 text-rose-800' };
+      return { label: 'Annulée', className: 'bg-rose-100 dark:bg-rose-500/20 text-rose-800 dark:text-rose-300' };
     default:
-      return { label: 'Confirmée', className: 'bg-[#EFEAE1] text-stone-800' };
+      return { label: 'Confirmée', className: 'bg-[#EFEAE1] dark:bg-white/10 text-stone-800 dark:text-stone-200' };
   }
 }
 

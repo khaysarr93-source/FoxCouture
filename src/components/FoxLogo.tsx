@@ -44,7 +44,7 @@ export default function FoxLogo({
         <div className="leading-none">
           <div
             className={`${textSizes[size]} font-extrabold tracking-tight font-display ${
-              lightText ? 'text-white' : 'text-[#191716]'
+              lightText ? 'text-white' : 'text-[#191716] dark:text-[#FBF8F3]'
             }`}
           >
             Fox

@@ -26,13 +26,18 @@ import {
   RefreshCw,
   Copy,
   Rocket,
-  AlertTriangle
+  AlertTriangle,
+  Sun,
+  Moon,
+  Monitor
 } from 'lucide-react';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { FOX_SUPABASE_SETUP_SQL, testSupabaseConnection } from '../lib/sync';
+import { useTheme, ThemeMode } from '../lib/theme';
 
 
 export default function SettingsSection() {
+  const { theme, resolvedTheme, setTheme } = useTheme();
   const { 
     settings, 
     updateSettings, 
@@ -265,8 +270,8 @@ export default function SettingsSection() {
               onClick={() => setActiveSubTab(subTab.id)}
               className={`p-3 text-left rounded-2xl text-xs font-semibold flex items-center gap-3 transition cursor-pointer ${
                 activeSubTab === subTab.id 
-                  ? 'bg-[#191716] text-white shadow-xs' 
-                  : 'bg-white hover:bg-stone-100 text-stone-700 border border-stone-200/70'
+                  ? 'bg-[#191716] dark:bg-[#F05A22] text-white shadow-xs' 
+                  : 'bg-white dark:bg-[#1B1816] hover:bg-stone-100 dark:hover:bg-[#25211E] text-stone-700 dark:text-stone-300 border border-stone-200/70 dark:border-white/10'
               }`}
             >
               {subTab.icon}
@@ -282,6 +287,88 @@ export default function SettingsSection() {
             {/* SUBTAB: PROFILE */}
             {activeSubTab === 'profile' && (
               <div className="space-y-4">
+                {/* Apparence & Thème (Clair / Sombre / Système) */}
+                <div className="rounded-2xl border border-stone-200/80 dark:border-white/10 bg-[#FBF8F3] dark:bg-[#14110F] p-4 space-y-3 mb-5">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div>
+                      <h3 className="text-sm font-semibold text-stone-900 dark:text-[#F5F0EA] flex items-center gap-2">
+                        {resolvedTheme === 'dark' ? (
+                          <Moon className="h-4 w-4 text-[#F2B866]" />
+                        ) : (
+                          <Sun className="h-4 w-4 text-[#F05A22]" />
+                        )}
+                        Apparence & Thème
+                      </h3>
+                      <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
+                        Choisissez le mode d'affichage adapté à votre atelier (sauvegardé sur cet appareil).
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    {(
+                      [
+                        {
+                          id: 'light' as ThemeMode,
+                          label: 'Clair',
+                          desc: 'Crème & ivoire lumineux',
+                          icon: Sun,
+                        },
+                        {
+                          id: 'dark' as ThemeMode,
+                          label: 'Sombre',
+                          desc: 'Charbon chaud & or couture',
+                          icon: Moon,
+                        },
+                        {
+                          id: 'system' as ThemeMode,
+                          label: 'Système (Auto)',
+                          desc: 'Suit le réglage de votre appareil',
+                          icon: Monitor,
+                        },
+                      ]
+                    ).map((opt) => {
+                      const Icon = opt.icon;
+                      const isSelected = theme === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setTheme(opt.id)}
+                          className={`relative p-3 rounded-xl border text-left transition cursor-pointer flex items-start gap-3 ${
+                            isSelected
+                              ? 'border-[#F05A22] bg-white dark:bg-[#231F1C] shadow-[0_4px_14px_-4px_rgba(240,90,34,0.28)]'
+                              : 'border-stone-200/80 dark:border-white/10 bg-white/60 dark:bg-[#1B1816]/60 hover:bg-white dark:hover:bg-[#231F1C]'
+                          }`}
+                        >
+                          <span
+                            className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                              isSelected
+                                ? 'bg-[#F05A22] text-white'
+                                : 'bg-stone-100 dark:bg-white/10 text-stone-600 dark:text-stone-300'
+                            }`}
+                          >
+                            <Icon className="w-4 h-4" />
+                          </span>
+                          <div className="min-w-0 flex-1 pr-5">
+                            <p className="text-xs font-bold text-stone-900 dark:text-[#F5F0EA]">
+                              {opt.label}
+                            </p>
+                            <p className="text-[11px] text-stone-500 dark:text-stone-400 leading-snug mt-0.5">
+                              {opt.desc}
+                            </p>
+                          </div>
+                          {isSelected && (
+                            <span className="absolute top-2.5 right-2.5 w-4 h-4 rounded-full bg-[#F05A22] text-white flex items-center justify-center">
+                              <Check className="w-2.5 h-2.5 stroke-[3]" />
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
                 <div className="border-b border-stone-100 pb-3 mb-5">
                   <h3 className="text-sm font-semibold text-stone-900 flex items-center gap-2">
                     <Building className="h-4.5 w-4.5 text-[#F05A22]" /> Identité & Coordonnées de l'Atelier

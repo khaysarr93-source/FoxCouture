@@ -27,7 +27,9 @@ import {
   FileDown,
   FileUp,
   RefreshCw,
-  Plus
+  Plus,
+  Sun,
+  Moon
 } from 'lucide-react';
 
 import Dashboard from './components/Dashboard';
@@ -52,6 +54,7 @@ import LiveClock from './components/LiveClock';
 import { supabase, isSupabaseConfigured } from './lib/supabase';
 import { cleanOAuthParamsFromUrl, hasOAuthCallbackInUrl, phonesMatch } from './lib/auth';
 import { pushTenantToSupabase } from './lib/sync';
+import { useTheme } from './lib/theme';
 import { AppSettings, Employe } from './types';
 
 
@@ -71,6 +74,7 @@ export type ActiveTab =
   | 'settings';
 
 function MainAppContent() {
+  const { resolvedTheme, toggleTheme } = useTheme();
   const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
   const [openNewOrder, setOpenNewOrder] = useState(false);
   const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
@@ -318,7 +322,7 @@ function MainAppContent() {
   }
 
   return (
-    <div className="min-h-screen bg-[#FBF8F3] text-[#191716] flex flex-col lg:flex-row font-sans">
+    <div className="min-h-screen bg-[#FBF8F3] dark:bg-[#110F0E] text-[#191716] dark:text-[#F5F0EA] flex flex-col lg:flex-row font-sans transition-colors duration-200">
       
       {/* ========================================================
           1. SIDEBAR SOMBRE (Desktop fixe & Mobile Drawer)
@@ -443,7 +447,7 @@ function MainAppContent() {
       <div className="flex-1 lg:pl-64 flex flex-col min-h-screen">
         
         {/* Topbar verre dépoli */}
-        <header className="sticky top-0 z-30 bg-[#FBF8F3]/80 backdrop-blur-xl px-4 sm:px-8 py-3.5 flex items-center justify-between border-b border-stone-200/50">
+        <header className="sticky top-0 z-30 bg-[#FBF8F3]/80 dark:bg-[#141210]/85 backdrop-blur-xl px-4 sm:px-8 py-3.5 flex items-center justify-between border-b border-stone-200/50 dark:border-white/10 transition-colors">
           
           {/* Gauche : Menu burger mobile & badge atelier */}
           <div className="flex items-center gap-3">
@@ -490,6 +494,21 @@ function MainAppContent() {
                 <span>Commande</span>
               </button>
             )}
+
+            {/* Bouton Mode Sombre / Clair */}
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="w-10 h-10 rounded-full bg-white/90 dark:bg-[#231F1C] border border-stone-200/70 dark:border-white/10 shadow-xs flex items-center justify-center text-stone-700 dark:text-[#F2B866] hover:bg-white dark:hover:bg-[#2E2925] hover:border-[#F05A22]/40 hover:text-[#F05A22] transition cursor-pointer"
+              title={resolvedTheme === 'dark' ? 'Passer en mode clair' : 'Passer en mode sombre'}
+              aria-label={resolvedTheme === 'dark' ? 'Passer en mode clair' : 'Passer en mode sombre'}
+            >
+              {resolvedTheme === 'dark' ? (
+                <Sun className="w-4 h-4" />
+              ) : (
+                <Moon className="w-4 h-4" />
+              )}
+            </button>
 
             {/* Cloche de notifications */}
             <div className="relative">
@@ -640,7 +659,7 @@ function MainAppContent() {
                   onClick={() => handleNavigate(nav.id as ActiveTab)}
                   className="flex flex-col items-center -mt-6 cursor-pointer"
                 >
-                  <span className={`w-12 h-12 rounded-2xl flex items-center justify-center bg-gradient-to-br from-[#FF7A3D] to-[#F05A22] text-white shadow-[0_8px_20px_-4px_rgba(240,90,34,0.65)] ring-4 ring-[#FBF8F3] transition-transform active:scale-95 ${isActive ? 'scale-105' : ''}`}>
+                  <span className={`w-12 h-12 rounded-2xl flex items-center justify-center bg-gradient-to-br from-[#FF7A3D] to-[#F05A22] text-white shadow-[0_8px_20px_-4px_rgba(240,90,34,0.65)] ring-4 ring-[#FBF8F3] dark:ring-[#110F0E] transition-transform active:scale-95 ${isActive ? 'scale-105' : ''}`}>
                     <Icon className="w-5 h-5 stroke-[2.2]" />
                   </span>
                   <span className={`text-[10px] mt-1 font-bold ${isActive ? 'text-[#FF7A3D]' : 'text-stone-400'}`}>{nav.label}</span>

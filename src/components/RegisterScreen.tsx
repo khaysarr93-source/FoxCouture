@@ -10,9 +10,11 @@ import {
   EyeOff,
   Lock,
   Mail,
+  Moon,
   Phone,
   Scissors,
   Sparkles,
+  Sun,
   User,
 } from 'lucide-react';
 import FoxLogo from './FoxLogo';
@@ -27,6 +29,7 @@ import {
 } from '../lib/auth';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { pushTenantToSupabase } from '../lib/sync';
+import { useTheme } from '../lib/theme';
 import { AppSettings, Employe } from '../types';
 
 interface RegisterScreenProps {
@@ -35,6 +38,7 @@ interface RegisterScreenProps {
 }
 
 export default function RegisterScreen({ onBackToLogin, onRegisterSuccess }: RegisterScreenProps) {
+  const { resolvedTheme, toggleTheme } = useTheme();
   const { tenants, settings, registerTenant, setCurrentTenantId, setUserRole } = useStore();
 
   const [method, setMethod] = useState<'phone' | 'email'>('phone');
@@ -325,17 +329,32 @@ export default function RegisterScreen({ onBackToLogin, onRegisterSuccess }: Reg
                 </p>
               </div>
 
-              <div className="bg-[#EFEAE1] p-1 rounded-full flex items-center">
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={onBackToLogin}
-                  className="px-3.5 py-1.5 rounded-full text-xs font-bold text-stone-600 hover:text-[#191716] transition cursor-pointer"
+                  onClick={toggleTheme}
+                  className="w-9 h-9 rounded-full bg-[#EFEAE1] dark:bg-[#231F1C] border border-stone-200/70 dark:border-white/10 flex items-center justify-center text-stone-700 dark:text-[#F2B866] hover:border-[#F05A22]/40 transition cursor-pointer"
+                  title={resolvedTheme === 'dark' ? 'Passer en mode clair' : 'Passer en mode sombre'}
+                  aria-label={resolvedTheme === 'dark' ? 'Passer en mode clair' : 'Passer en mode sombre'}
                 >
-                  Connexion
+                  {resolvedTheme === 'dark' ? (
+                    <Sun className="w-4 h-4" />
+                  ) : (
+                    <Moon className="w-4 h-4" />
+                  )}
                 </button>
-                <span className="px-3.5 py-1.5 rounded-full text-xs font-bold bg-[#191716] text-white shadow-xs">
-                  Créer un compte
-                </span>
+                <div className="bg-[#EFEAE1] dark:bg-[#231F1C] p-1 rounded-full flex items-center">
+                  <button
+                    type="button"
+                    onClick={onBackToLogin}
+                    className="px-3.5 py-1.5 rounded-full text-xs font-bold text-stone-600 dark:text-stone-300 hover:text-[#191716] dark:hover:text-white transition cursor-pointer"
+                  >
+                    Connexion
+                  </button>
+                  <span className="px-3.5 py-1.5 rounded-full text-xs font-bold bg-[#191716] dark:bg-[#F05A22] text-white shadow-xs">
+                    Créer un compte
+                  </span>
+                </div>
               </div>
             </div>
 
