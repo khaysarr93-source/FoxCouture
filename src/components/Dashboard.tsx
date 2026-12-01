@@ -12,7 +12,6 @@ import {
   CheckCircle2
 } from 'lucide-react';
 import { buildWhatsAppLink, WhatsAppTemplates } from '../lib/whatsapp';
-import LiveClock from './LiveClock';
 
 interface DashboardProps {
   setActiveTab: (tab: string) => void;
@@ -197,7 +196,6 @@ export default function Dashboard({ setActiveTab, onNewOrder }: DashboardProps) 
       {/* 1. Header supérieur */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pt-1">
         <div>
-          <LiveClock variant="inline" />
           <h1 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-[#191716] tracking-tight font-display">
             Bonjour, <span className="text-gradient-fox">{atelierNom}</span>
           </h1>
