@@ -1,82 +1,220 @@
-/**
- * @license
- * SPDX-License-Identifier: Apache-2.0
- */
-
 import React, { useState } from 'react';
 import { useStore } from '../store';
-import FoxMascot from './FoxMascot';
 import FoxLogo from './FoxLogo';
 import RegisterScreen from './RegisterScreen';
-import { 
-  Lock, 
-  Mail, 
-  Eye, 
-  EyeOff, 
-  ShieldCheck, 
-  Clock, 
-  User, 
+import {
   AlertTriangle,
-  Scissors,
   CheckCircle,
-  HelpCircle
+  Clock,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  HelpCircle,
+  Lock,
+  Mail,
+  Phone,
+  Scissors,
+  ShieldCheck,
+  User,
 } from 'lucide-react';
+import {
+  COUNTRY_CODES,
+  normalizePhone,
+  phonesMatch,
+  sendPhoneOtpSupabase,
+  signInWithGoogleSupabase,
+  verifyPhoneOtpSupabase,
+} from '../lib/auth';
 
 interface LoginScreenProps {
   onLoginSuccess: (user: any) => void;
 }
 
 export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
-  const { 
-    employes, 
-    tenants, 
-    currentTenantId, 
-    setCurrentTenantId, 
+  const {
+    employes,
+    tenants,
+    currentTenantId,
+    setCurrentTenantId,
     setUserRole,
-    updateEmploye
+    updateEmploye,
   } = useStore();
 
+  const [isRegistering, setIsRegistering] = useState(false);
+  const [loginMethod, setLoginMethod] = useState<'phone' | 'email'>('email');
+  const [phoneAuthMode, setPhoneAuthMode] = useState<'password' | 'otp'>('password');
+
+  // Form inputs
+  const [countryCode, setCountryCode] = useState('+221');
+  const [phoneInput, setPhoneInput] = useState('');
   const [emailInput, setEmailInput] = useState('');
   const [passwordInput, setPasswordInput] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+
+  // OTP state
+  const [otpSent, setOtpSent] = useState(false);
+  const [otpCode, setOtpCode] = useState('');
+  const [busy, setBusy] = useState(false);
+
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
-  const [isRegistering, setIsRegistering] = useState(false);
+  const [needsGoogleSetup, setNeedsGoogleSetup] = useState(false);
 
-  // Get active tenant details
-  const activeTenant = tenants.find(t => t.id === currentTenantId);
+  const activeTenant = tenants.find((t) => t.id === currentTenantId);
 
-  // Render Register Screen if in registration mode
   if (isRegistering) {
     return (
-      <RegisterScreen 
-        onBackToLogin={() => setIsRegistering(false)} 
-        onRegisterSuccess={(tenantId, adminEmail) => {
+      <RegisterScreen
+        onBackToLogin={() => setIsRegistering(false)}
+        onRegisterSuccess={(tenantId, user) => {
           setCurrentTenantId(tenantId);
-          setEmailInput(adminEmail);
-          setIsRegistering(false);
-          setSuccessMsg('Votre atelier a été créé avec succès ! Saisissez votre mot de passe pour y accéder.');
-          setPasswordInput('');
-        }} 
+          setUserRole('tenant_admin');
+          onLoginSuccess(user);
+        }}
       />
     );
   }
 
-  // Handle manual login
+  const handleGoogleLogin = async () => {
+    setErrorMsg('');
+    setSuccessMsg('');
+    setNeedsGoogleSetup(false);
+    setBusy(true);
+    const res = await signInWithGoogleSupabase();
+    setBusy(false);
+    if (!res.ok) {
+      setErrorMsg(res.message || 'Connexion Google indisponible.');
+      if (res.needsProviderSetup) setNeedsGoogleSetup(true);
+    }
+  };
+
+  const handleSendOtp = async () => {
+    setErrorMsg('');
+    setSuccessMsg('');
+    const formattedPhone = normalizePhone(countryCode, phoneInput);
+    if (!formattedPhone || formattedPhone.replace(/\D/g, '').length < 8) {
+      setErrorMsg('Saisissez un numéro de téléphone valide.');
+      return;
+    }
+    setBusy(true);
+    const res = await sendPhoneOtpSupabase(formattedPhone);
+    setBusy(false);
+    if (res.ok) {
+      setOtpSent(true);
+      setSuccessMsg(res.message);
+    } else {
+      setErrorMsg(res.message);
+    }
+  };
+
+  const handleVerifyOtpLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg('');
+    const formattedPhone = normalizePhone(countryCode, phoneInput);
+    if (!otpCode.trim()) {
+      setErrorMsg('Saisissez le code SMS reçu.');
+      return;
+    }
+    setBusy(true);
+    const res = await verifyPhoneOtpSupabase(formattedPhone, otpCode);
+    setBusy(false);
+    if (!res.ok || !res.user) {
+      setErrorMsg(res.message || 'Code SMS invalide.');
+      return;
+    }
+
+    const matchedTenant = tenants.find((t) => phonesMatch(t.admin.telephone, formattedPhone));
+    if (matchedTenant) {
+      setCurrentTenantId(matchedTenant.id);
+    }
+    setUserRole('tenant_admin');
+    onLoginSuccess({
+      id: res.user.id,
+      prenom: matchedTenant?.admin.nom || 'Artisan',
+      nom: '',
+      telephone: formattedPhone,
+      roleSaaS: 'tenant_admin',
+      avatarColor: 'bg-[#F05A22] text-white',
+    });
+  };
+
   const handleLoginSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
     setSuccessMsg('');
+    setNeedsGoogleSetup(false);
 
-    const email = emailInput.trim().toLowerCase();
-    const password = passwordInput;
-
-    if (!email || !password) {
-      setErrorMsg('Veuillez remplir tous les champs.');
+    if (loginMethod === 'phone' && phoneAuthMode === 'otp') {
+      handleVerifyOtpLogin(e);
       return;
     }
 
-    // 1. Check SuperAdmin credentials
+    const password = passwordInput;
+    if (!password) {
+      setErrorMsg('Veuillez saisir votre mot de passe.');
+      return;
+    }
+
+    if (loginMethod === 'phone') {
+      const normalized = normalizePhone(countryCode, phoneInput);
+      if (!normalized || normalized.replace(/\D/g, '').length < 8) {
+        setErrorMsg('Veuillez saisir un numéro de téléphone valide.');
+        return;
+      }
+
+      // 1. Check all tenants by admin phone
+      const matchedTenant = tenants.find(
+        (t) => phonesMatch(t.admin.telephone, normalized) && t.admin.motDePasse === password
+      );
+      if (matchedTenant) {
+        setCurrentTenantId(matchedTenant.id);
+        setUserRole('tenant_admin');
+        setSuccessMsg(`Connexion réussie : ${matchedTenant.raisonSociale}`);
+        setTimeout(() => {
+          onLoginSuccess({
+            id: `tenant-admin-${matchedTenant.id}`,
+            prenom: matchedTenant.admin.nom,
+            nom: '(Gérant)',
+            telephone: normalized,
+            roleSaaS: 'tenant_admin',
+            avatarColor: 'bg-[#191716] text-white',
+          });
+        }, 450);
+        return;
+      }
+
+      // 2. Check active tenant employees by phone
+      const matchedEmp = employes.find(
+        (emp) => phonesMatch(emp.telephone, normalized) && emp.motDePasse === password
+      );
+      if (matchedEmp) {
+        if (matchedEmp.accesActif === false) {
+          setErrorMsg("Accès refusé : votre compte a été désactivé par l'administrateur.");
+          return;
+        }
+        const updated = {
+          ...matchedEmp,
+          derniereConnexion: new Date().toISOString().replace('T', ' ').substring(0, 16),
+        };
+        updateEmploye(updated);
+        setUserRole(matchedEmp.roleSaaS || 'couturier');
+        setSuccessMsg(`Ravi de vous revoir, ${matchedEmp.prenom} !`);
+        setTimeout(() => onLoginSuccess(updated), 450);
+        return;
+      }
+
+      setErrorMsg('Numéro de téléphone ou mot de passe incorrect.');
+      return;
+    }
+
+    // Email login
+    const email = emailInput.trim().toLowerCase();
+    if (!email) {
+      setErrorMsg('Veuillez saisir votre adresse email.');
+      return;
+    }
+
+    // 1. SuperAdmin
     if (email === 'superadmin@foxcouture.sn' && password === 'superadmin123') {
       setUserRole('super_admin');
       setSuccessMsg('Connexion réussie en tant que Super-Administrateur !');
@@ -86,272 +224,485 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
           prenom: 'Super',
           nom: 'Administrateur',
           roleSaaS: 'super_admin',
-          avatarColor: 'bg-emerald-600 text-white'
+          avatarColor: 'bg-emerald-600 text-white',
         });
-      }, 1000);
+      }, 450);
       return;
     }
 
-    // 2. Check Master Tenant Admin credentials
-    if (activeTenant && email === activeTenant.admin.email.toLowerCase() && password === activeTenant.admin.motDePasse) {
-      if (activeTenant.statut === 'en_attente') {
-        setErrorMsg("Votre adresse e-mail n'a pas encore été confirmée. Veuillez cliquer sur le lien de confirmation envoyé dans votre boîte de réception simulée lors de l'inscription.");
-        return;
-      }
+    // 2. Match ANY tenant admin automatically by email
+    const matchedTenant = tenants.find(
+      (t) => t.admin.email?.toLowerCase() === email && t.admin.motDePasse === password
+    );
+    if (matchedTenant) {
+      setCurrentTenantId(matchedTenant.id);
       setUserRole('tenant_admin');
-      setSuccessMsg(`Connexion réussie : Gérant de ${activeTenant.raisonSociale} !`);
+      setSuccessMsg(`Connexion réussie : ${matchedTenant.raisonSociale}`);
       setTimeout(() => {
         onLoginSuccess({
-          id: 'tenant-admin-id',
-          prenom: activeTenant.admin.nom,
+          id: `tenant-admin-${matchedTenant.id}`,
+          prenom: matchedTenant.admin.nom,
           nom: '(Gérant)',
+          email,
           roleSaaS: 'tenant_admin',
-          avatarColor: 'bg-black text-white'
+          avatarColor: 'bg-[#191716] text-white',
         });
-      }, 1000);
+      }, 450);
       return;
     }
 
-    // 3. Check Employee credentials (isolated by active tenant)
-    const matchedEmployee = employes.find(emp => emp.email?.toLowerCase() === email && emp.motDePasse === password);
-    
+    // 3. Employee in active tenant
+    const matchedEmployee = employes.find(
+      (emp) => emp.email?.toLowerCase() === email && emp.motDePasse === password
+    );
     if (matchedEmployee) {
-      // Check if access is blocked
       if (matchedEmployee.accesActif === false) {
-        setErrorMsg('Accès Refusé : Votre compte utilisateur a été bloqué ou désactivé par l\'administrateur.');
+        setErrorMsg("Accès refusé : votre compte a été désactivé par l'administrateur.");
         return;
       }
-
-      // Log last login time
       const updated = {
         ...matchedEmployee,
-        derniereConnexion: new Date().toISOString().replace('T', ' ').substring(0, 16)
+        derniereConnexion: new Date().toISOString().replace('T', ' ').substring(0, 16),
       };
       updateEmploye(updated);
-
-      // Set user role & login
-      const systemRole = matchedEmployee.roleSaaS || 'couturier';
-      setUserRole(systemRole);
+      setUserRole(matchedEmployee.roleSaaS || 'couturier');
       setSuccessMsg(`Ravi de vous revoir, ${matchedEmployee.prenom} !`);
-      
-      setTimeout(() => {
-        onLoginSuccess(updated);
-      }, 1000);
+      setTimeout(() => onLoginSuccess(updated), 450);
       return;
     }
 
-    setErrorMsg('Identifiants incorrects. Veuillez vérifier votre adresse email et votre mot de passe pour cet atelier.');
+    setErrorMsg('Identifiants incorrects. Vérifiez votre email et votre mot de passe.');
   };
 
-  // Helper to quick fill credentials for testing
-  const quickFill = (email: string, pass: string, tenantId?: string) => {
-    if (tenantId) {
-      setCurrentTenantId(tenantId);
-    }
-    setEmailInput(email);
-    setPasswordInput(pass);
+  const quickFill = (opts: { email?: string; phone?: string; pass: string }) => {
     setErrorMsg('');
+    setSuccessMsg('');
+    setNeedsGoogleSetup(false);
+    if (opts.phone) {
+      setLoginMethod('phone');
+      setPhoneAuthMode('password');
+      setPhoneInput(opts.phone);
+    } else if (opts.email) {
+      setLoginMethod('email');
+      setEmailInput(opts.email);
+    }
+    setPasswordInput(opts.pass);
   };
 
   return (
-    <div className="min-h-screen bg-[#FBF8F3] flex flex-col items-center justify-center p-4">
-      
-      {/* Brand Header */}
-      <div className="text-center mb-8 flex flex-col items-center">
-        <FoxLogo size={56} showText={false} className="mb-3" />
-        <h1 className="text-2xl font-black tracking-tight text-[#161412]">
-          Fox <span className="text-[#F05A22]">Couture</span>
-        </h1>
-        <p className="text-xs font-medium text-stone-500 mt-1">
-          Haute confection et gestion d'atelier
-        </p>
-      </div>
+    <div className="min-h-screen bg-[#FBF8F3] flex items-center justify-center p-4 sm:p-6 lg:p-10">
+      <div className="w-full max-w-5xl bg-white rounded-[2rem] shadow-[0_24px_70px_-20px_rgba(25,23,22,0.18)] border border-stone-200/70 overflow-hidden grid grid-cols-1 lg:grid-cols-12 animate-fox-in">
+        {/* Left Brand Editorial Panel */}
+        <div className="lg:col-span-5 relative overflow-hidden bg-gradient-to-br from-[#231f1c] via-[#161412] to-[#0f0d0c] text-white p-7 sm:p-9 flex flex-col justify-between gap-8">
+          <div className="absolute -top-20 -right-20 w-64 h-64 rounded-full bg-[#F05A22]/25 blur-3xl pointer-events-none" />
+          <div className="absolute -bottom-24 -left-16 w-64 h-64 rounded-full bg-[#E5A855]/15 blur-3xl pointer-events-none" />
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 max-w-4xl w-full">
-        {/* Main Login Form Column */}
-        <div className="lg:col-span-7 card-fox rounded-3xl border border-stone-200/80 p-6 sm:p-8 shadow-xl bg-white flex flex-col justify-between">
-          <form onSubmit={handleLoginSubmit} className="space-y-5">
-            <div className="flex justify-between items-center pb-4 border-b border-stone-100 mb-2">
-              <span className="text-xs font-bold text-stone-800 flex items-center gap-2">
-                <ShieldCheck className="h-4 w-4 text-[#F05A22]" /> Connexion Atelier
+          <div className="relative z-10 space-y-6">
+            <FoxLogo size="md" lightText={true} />
+
+            <div className="space-y-2.5 pt-2">
+              <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.16em] text-[#F2B866] bg-white/8 border border-white/10 px-3 py-1 rounded-full">
+                <Scissors className="w-3 h-3" /> Atelier & Haute Confection
               </span>
-              <select
-                value={currentTenantId}
-                onChange={(e) => {
-                  setCurrentTenantId(e.target.value);
-                  setEmailInput('');
-                  setPasswordInput('');
-                  setErrorMsg('');
-                }}
-                className="bg-[#FBF8F3] text-stone-800 border border-stone-200 rounded-xl px-3 py-1.5 font-semibold cursor-pointer text-xs focus:outline-none focus:ring-2 focus:ring-[#F05A22]/20 focus:border-[#F05A22]"
-              >
-                {tenants.map(t => (
-                  <option key={t.id} value={t.id}>
-                    {t.raisonSociale}
-                  </option>
-                ))}
-              </select>
+              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight font-display leading-tight">
+                Pilotez votre maison de couture avec élégance.
+              </h1>
+              <p className="text-xs sm:text-sm text-stone-400 leading-relaxed">
+                Mesures, commandes sur-mesure, essayages, caisse et relances WhatsApp réunis dans un seul espace.
+              </p>
+            </div>
+          </div>
+
+          {/* Demo Helper */}
+          <div className="relative z-10 space-y-3 pt-4 border-t border-white/10">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <HelpCircle className="h-3.5 w-3.5 text-[#FF7A3D]" />
+                <h3 className="text-[11px] font-bold uppercase tracking-wider text-stone-300">
+                  Accès rapide démo
+                </h3>
+              </div>
+              <span className="text-[10px] text-stone-500">1 clic pour remplir</span>
             </div>
 
-            {errorMsg && (
-              <div className="bg-rose-50 border border-rose-200 rounded-2xl p-3.5 text-xs font-medium text-rose-800 flex gap-2.5">
-                <AlertTriangle className="h-4 w-4 text-rose-600 flex-shrink-0 mt-0.5" />
-                <p className="leading-relaxed">{errorMsg}</p>
-              </div>
-            )}
-
-            {successMsg && (
-              <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-3.5 text-xs font-medium text-emerald-800 flex gap-2.5">
-                <CheckCircle className="h-4 w-4 text-emerald-600 flex-shrink-0 mt-0.5" />
-                <p className="leading-relaxed">{successMsg}</p>
-              </div>
-            )}
-
-            {/* Email Field */}
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-stone-700 block">Identifiant ou adresse email *</label>
-              <div className="relative">
-                <Mail className="absolute left-3.5 top-3 h-4 w-4 text-stone-400" />
-                <input
-                  type="email"
-                  required
-                  value={emailInput}
-                  onChange={(e) => setEmailInput(e.target.value)}
-                  className="w-full bg-[#FBF8F3] text-stone-900 border border-stone-200/80 rounded-xl pl-10 pr-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#F05A22]/20 focus:border-[#F05A22]"
-                  placeholder="votre.email@foxcouture.sn"
-                />
-              </div>
-            </div>
-
-            {/* Password Field */}
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-stone-700 block">Mot de passe *</label>
-              <div className="relative">
-                <Lock className="absolute left-3.5 top-3 h-4 w-4 text-stone-400" />
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  required
-                  value={passwordInput}
-                  onChange={(e) => setPasswordInput(e.target.value)}
-                  className="w-full bg-[#FBF8F3] text-stone-900 border border-stone-200/80 rounded-xl pl-10 pr-10 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#F05A22]/20 focus:border-[#F05A22]"
-                  placeholder="••••••••"
-                />
+            <div className="space-y-2 max-h-[220px] overflow-y-auto pr-1">
+              {activeTenant && (
                 <button
                   type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-3 text-stone-400 hover:text-stone-700"
+                  onClick={() =>
+                    quickFill({
+                      email: activeTenant.admin.email,
+                      phone: activeTenant.admin.telephone,
+                      pass: activeTenant.admin.motDePasse,
+                    })
+                  }
+                  className="w-full text-left bg-white/6 hover:bg-white/12 border border-white/10 hover:border-[#F05A22]/50 p-3 rounded-2xl text-xs cursor-pointer transition-all flex items-center gap-3"
                 >
-                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-[#FF7A3D] to-[#F05A22] text-white flex items-center justify-center shrink-0">
+                    <User className="h-4 w-4" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <span className="font-bold text-white block truncate">
+                      Admin ({activeTenant.raisonSociale})
+                    </span>
+                    <span className="text-[11px] text-stone-400 block truncate">
+                      {activeTenant.admin.telephone || activeTenant.admin.email}
+                    </span>
+                  </div>
+                </button>
+              )}
+
+              {employes
+                .filter((e) => (e.email || e.telephone) && e.motDePasse)
+                .map((emp) => {
+                  const isBlocked = emp.accesActif === false;
+                  return (
+                    <button
+                      type="button"
+                      key={emp.id}
+                      onClick={() =>
+                        quickFill({
+                          email: emp.email,
+                          phone: !emp.email ? emp.telephone : undefined,
+                          pass: emp.motDePasse!,
+                        })
+                      }
+                      className={`w-full text-left border p-3 rounded-2xl text-xs cursor-pointer transition-all flex items-center gap-3 ${
+                        isBlocked
+                          ? 'bg-rose-500/10 border-rose-500/20 text-stone-400'
+                          : 'bg-white/5 hover:bg-white/10 border-white/10 hover:border-white/25'
+                      }`}
+                    >
+                      <div
+                        className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+                          isBlocked ? 'bg-rose-500/20 text-rose-300' : 'bg-white/10 text-stone-200'
+                        }`}
+                      >
+                        <User className="h-4 w-4" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <span className="font-bold text-white flex items-center gap-1.5 truncate">
+                          {emp.prenom} {emp.nom}
+                          <span className="text-[10px] text-stone-400 font-medium">
+                            · {emp.roleSaaS === 'chef_atelier' ? 'Chef' : emp.roleSaaS === 'vendeur' ? 'Vendeur' : emp.roleSaaS === 'coupeur' ? 'Coupeur' : 'Couturier'}
+                          </span>
+                          {isBlocked && (
+                            <span className="text-[9px] bg-rose-500 text-white px-1.5 py-0.5 rounded-md">
+                              Bloqué
+                            </span>
+                          )}
+                        </span>
+                        <span className="text-[11px] text-stone-400 block truncate">
+                          {emp.email || emp.telephone}
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
+
+              <button
+                type="button"
+                onClick={() => quickFill({ email: 'superadmin@foxcouture.sn', pass: 'superadmin123' })}
+                className="w-full text-left bg-emerald-500/10 hover:bg-emerald-500/15 border border-emerald-500/25 p-3 rounded-2xl text-xs cursor-pointer transition-all flex items-center gap-3"
+              >
+                <div className="w-8 h-8 rounded-xl bg-emerald-500/20 text-emerald-300 flex items-center justify-center shrink-0">
+                  <ShieldCheck className="h-4 w-4" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <span className="font-bold text-emerald-200 block truncate">
+                    Super-Admin Fox Couture
+                  </span>
+                  <span className="text-[11px] text-emerald-300/70 block truncate">
+                    superadmin@foxcouture.sn
+                  </span>
+                </div>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Right Main Login Column */}
+        <div className="lg:col-span-7 p-7 sm:p-10 flex flex-col justify-between bg-white space-y-5">
+          <div className="space-y-5">
+            {/* Top Mode Switcher */}
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              <div>
+                <h2 className="text-xl font-extrabold text-[#191716] font-display tracking-tight">
+                  Bon retour
+                </h2>
+                <p className="text-xs text-stone-500 mt-0.5">
+                  Connectez-vous avec Google, votre téléphone ou votre email
+                </p>
+              </div>
+
+              <div className="bg-[#EFEAE1] p-1 rounded-full flex items-center">
+                <span className="px-3.5 py-1.5 rounded-full text-xs font-bold bg-[#191716] text-white shadow-xs">
+                  Connexion
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setIsRegistering(true)}
+                  className="px-3.5 py-1.5 rounded-full text-xs font-bold text-stone-600 hover:text-[#191716] transition cursor-pointer"
+                >
+                  Créer un compte
                 </button>
               </div>
             </div>
 
-            {/* Submit Button */}
+            {/* Google Sign-In Button */}
             <button
-              type="submit"
-              className="btn-fox-primary w-full py-3 text-center justify-center font-bold text-sm"
+              type="button"
+              onClick={handleGoogleLogin}
+              disabled={busy}
+              className="w-full py-3 px-4 rounded-2xl bg-white border border-stone-200 hover:border-stone-300 hover:bg-[#FBF8F3] transition shadow-xs flex items-center justify-center gap-3 text-xs font-bold text-[#191716] cursor-pointer disabled:opacity-60"
             >
-              Se connecter à l'atelier
+              <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
+                <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z" />
+                <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z" />
+                <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z" />
+                <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z" />
+              </svg>
+              <span>{busy ? 'Redirection...' : 'Continuer avec Google'}</span>
             </button>
 
-            <div className="text-center pt-2">
+            {/* Divider */}
+            <div className="relative flex items-center justify-center">
+              <div className="border-t border-stone-200/80 w-full" />
+              <span className="bg-white px-3 text-[11px] font-semibold text-stone-400 shrink-0">
+                ou se connecter avec
+              </span>
+              <div className="border-t border-stone-200/80 w-full" />
+            </div>
+
+            {/* Method Toggle: Phone vs Email */}
+            <div className="grid grid-cols-2 gap-2 bg-[#FBF8F3] p-1 rounded-2xl border border-stone-200/70">
+              <button
+                type="button"
+                onClick={() => {
+                  setLoginMethod('phone');
+                  setErrorMsg('');
+                }}
+                className={`py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                  loginMethod === 'phone'
+                    ? 'bg-white text-[#191716] shadow-xs border border-stone-200/60'
+                    : 'text-stone-500 hover:text-[#191716]'
+                }`}
+              >
+                <Phone className="w-3.5 h-3.5 text-[#F05A22]" />
+                <span>Téléphone</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setLoginMethod('email');
+                  setErrorMsg('');
+                }}
+                className={`py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                  loginMethod === 'email'
+                    ? 'bg-white text-[#191716] shadow-xs border border-stone-200/60'
+                    : 'text-stone-500 hover:text-[#191716]'
+                }`}
+              >
+                <Mail className="w-3.5 h-3.5 text-[#F05A22]" />
+                <span>Email</span>
+              </button>
+            </div>
+
+            {errorMsg && (
+              <div className="bg-rose-50 border border-rose-200 rounded-2xl p-3.5 text-xs font-medium text-rose-800 space-y-2 animate-fox-pop">
+                <div className="flex gap-2.5">
+                  <AlertTriangle className="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />
+                  <p className="leading-relaxed">{errorMsg}</p>
+                </div>
+                {needsGoogleSetup && (
+                  <a
+                    href="https://supabase.com/dashboard/project/ttctagiehgusgoksctxv/auth/providers"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#F05A22] hover:underline pl-6"
+                  >
+                    <span>Activer Google dans Supabase Auth Providers</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                )}
+              </div>
+            )}
+
+            {successMsg && (
+              <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-3.5 text-xs font-medium text-emerald-800 flex gap-2.5 animate-fox-pop">
+                <CheckCircle className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+                <p className="leading-relaxed">{successMsg}</p>
+              </div>
+            )}
+
+            <form onSubmit={handleLoginSubmit} className="space-y-4">
+              {loginMethod === 'phone' ? (
+                <>
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-bold text-stone-700">Numéro de téléphone *</label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPhoneAuthMode((m) => (m === 'password' ? 'otp' : 'password'));
+                          setErrorMsg('');
+                          setOtpSent(false);
+                        }}
+                        className="text-[11px] font-bold text-[#F05A22] hover:underline cursor-pointer"
+                      >
+                        {phoneAuthMode === 'password'
+                          ? 'Se connecter par code SMS (OTP)'
+                          : 'Utiliser mon mot de passe'}
+                      </button>
+                    </div>
+                    <div className="flex gap-2">
+                      <select
+                        value={countryCode}
+                        onChange={(e) => setCountryCode(e.target.value)}
+                        className="bg-[#FBF8F3] border border-stone-200/90 rounded-xl px-3 py-2.5 text-xs font-bold text-stone-800 shrink-0"
+                      >
+                        {COUNTRY_CODES.map((c) => (
+                          <option key={c.code} value={c.code}>
+                            {c.flag} {c.code}
+                          </option>
+                        ))}
+                      </select>
+                      <div className="relative flex-1">
+                        <Phone className="absolute left-3.5 top-3.5 h-4 w-4 text-stone-400" />
+                        <input
+                          type="tel"
+                          required
+                          value={phoneInput}
+                          onChange={(e) => setPhoneInput(e.target.value)}
+                          placeholder="77 123 45 67"
+                          className="w-full bg-[#FBF8F3] text-stone-900 border border-stone-200/90 rounded-xl pl-10 pr-4 py-3 text-sm font-semibold tabular"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {phoneAuthMode === 'password' ? (
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-bold text-stone-700 block">Mot de passe *</label>
+                      <div className="relative">
+                        <Lock className="absolute left-3.5 top-3.5 h-4 w-4 text-stone-400" />
+                        <input
+                          type={showPassword ? 'text' : 'password'}
+                          required
+                          value={passwordInput}
+                          onChange={(e) => setPasswordInput(e.target.value)}
+                          className="w-full bg-[#FBF8F3] text-stone-900 border border-stone-200/90 rounded-xl pl-10 pr-10 py-3 text-sm"
+                          placeholder="••••••••"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPassword(!showPassword)}
+                          className="absolute right-3.5 top-3.5 text-stone-400 hover:text-stone-700 cursor-pointer"
+                        >
+                          {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                        </button>
+                      </div>
+                    </div>
+                  ) : !otpSent ? (
+                    <button
+                      type="button"
+                      onClick={handleSendOtp}
+                      disabled={busy}
+                      className="btn-fox-primary w-full !py-3.5 text-center justify-center font-bold text-sm"
+                    >
+                      {busy ? 'Envoi du code...' : 'Recevoir mon code par SMS'}
+                    </button>
+                  ) : (
+                    <div className="space-y-3 animate-fox-pop">
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-bold text-stone-700 block">Code SMS reçu *</label>
+                        <input
+                          type="text"
+                          required
+                          value={otpCode}
+                          onChange={(e) => setOtpCode(e.target.value)}
+                          placeholder="Ex: 123456"
+                          className="w-full bg-[#FBF8F3] text-stone-900 border border-stone-200/90 rounded-xl px-4 py-3 text-sm font-bold tabular text-center tracking-widest"
+                        />
+                      </div>
+                      <button
+                        type="submit"
+                        disabled={busy}
+                        className="btn-fox-primary w-full !py-3.5 text-center justify-center font-bold text-sm"
+                      >
+                        {busy ? 'Vérification...' : 'Valider et me connecter'}
+                      </button>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-stone-700 block">Adresse email *</label>
+                    <div className="relative">
+                      <Mail className="absolute left-3.5 top-3.5 h-4 w-4 text-stone-400" />
+                      <input
+                        type="email"
+                        required
+                        value={emailInput}
+                        onChange={(e) => setEmailInput(e.target.value)}
+                        className="w-full bg-[#FBF8F3] text-stone-900 border border-stone-200/90 rounded-xl pl-10 pr-4 py-3 text-sm"
+                        placeholder="votre.email@foxcouture.sn"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-stone-700 block">Mot de passe *</label>
+                    <div className="relative">
+                      <Lock className="absolute left-3.5 top-3.5 h-4 w-4 text-stone-400" />
+                      <input
+                        type={showPassword ? 'text' : 'password'}
+                        required
+                        value={passwordInput}
+                        onChange={(e) => setPasswordInput(e.target.value)}
+                        className="w-full bg-[#FBF8F3] text-stone-900 border border-stone-200/90 rounded-xl pl-10 pr-10 py-3 text-sm"
+                        placeholder="••••••••"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword(!showPassword)}
+                        className="absolute right-3.5 top-3.5 text-stone-400 hover:text-stone-700 cursor-pointer"
+                      >
+                        {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )}
+
+              {(loginMethod === 'email' || phoneAuthMode === 'password') && (
+                <button
+                  type="submit"
+                  className="btn-fox-primary w-full !py-3.5 text-center justify-center font-bold text-sm"
+                >
+                  Se connecter à l'atelier
+                </button>
+              )}
+            </form>
+
+            <div className="text-center pt-1">
               <p className="text-xs text-stone-500">
-                Pas encore de compte ?{' '}
+                Pas encore d'atelier ?{' '}
                 <button
                   type="button"
                   onClick={() => setIsRegistering(true)}
                   className="font-bold text-[#F05A22] hover:underline transition cursor-pointer"
                 >
-                  Créer un compte atelier (Essai 15j)
+                  Créer un compte gratuitement (15j)
                 </button>
               </p>
             </div>
-          </form>
+          </div>
 
-          <div className="mt-6 pt-4 border-t border-stone-100 text-[11px] text-stone-400 text-center flex items-center justify-center gap-1.5">
+          <div className="pt-4 border-t border-stone-100 text-[11px] text-stone-400 text-center flex items-center justify-center gap-1.5">
             <Clock className="h-3.5 w-3.5 text-stone-400" />
-            <span>Sécurité renforcée — Fox Couture © 2026</span>
-          </div>
-        </div>
-
-        {/* Demo Helper / Accounts Column */}
-        <div className="lg:col-span-5 card-fox rounded-3xl border border-stone-200/80 p-6 shadow-xl bg-white space-y-4">
-          <div className="flex items-center gap-2 border-b border-stone-100 pb-3">
-            <HelpCircle className="h-4 w-4 text-[#F05A22]" />
-            <h3 className="text-xs font-bold text-stone-900">Comptes de démonstration</h3>
-          </div>
-          
-          <p className="text-xs text-stone-500 leading-relaxed">
-            Cliquez sur un compte ci-dessous pour pré-remplir instantanément ses identifiants.
-          </p>
-
-          <div className="space-y-2.5 pt-1 max-h-[380px] overflow-y-auto pr-1">
-            {/* Master Tenant Admin */}
-            {activeTenant && (
-              <div 
-                onClick={() => quickFill(activeTenant.admin.email, activeTenant.admin.motDePasse)}
-                className="bg-amber-50/60 hover:bg-amber-50 border border-amber-200 p-3.5 rounded-2xl text-xs cursor-pointer transition-all flex items-start gap-3 shadow-xs"
-              >
-                <div className="w-8 h-8 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0 mt-0.5">
-                  <User className="h-4 w-4" />
-                </div>
-                <div className="space-y-0.5 min-w-0">
-                  <span className="font-bold text-stone-900 block truncate">Admin Atelier ({activeTenant.raisonSociale})</span>
-                  <span className="text-[11px] text-stone-500 block truncate">Email : {activeTenant.admin.email}</span>
-                  <span className="text-[11px] text-stone-500 block">Passe : {activeTenant.admin.motDePasse}</span>
-                </div>
-              </div>
-            )}
-
-            {/* Employee Accounts */}
-            {employes.filter(e => e.email && e.motDePasse).map(emp => {
-              const isBlocked = emp.accesActif === false;
-              return (
-                <div 
-                  key={emp.id}
-                  onClick={() => quickFill(emp.email!, emp.motDePasse!)}
-                  className={`border p-3.5 rounded-2xl text-xs cursor-pointer transition-all flex items-start gap-3 shadow-xs ${
-                    isBlocked 
-                      ? 'bg-rose-50/40 border-rose-200 text-stone-400' 
-                      : emp.roleSaaS === 'chef_atelier' 
-                        ? 'bg-orange-50/50 hover:bg-orange-50 border-orange-200' 
-                        : 'bg-stone-50/60 hover:bg-stone-100 border-stone-200/80'
-                  }`}
-                >
-                  <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${
-                    isBlocked ? 'bg-rose-100 text-rose-600' : emp.roleSaaS === 'chef_atelier' ? 'bg-[#F05A22]/10 text-[#F05A22]' : 'bg-stone-200/70 text-stone-700'
-                  }`}>
-                    <User className="h-4 w-4" />
-                  </div>
-                  <div className="space-y-0.5 min-w-0">
-                    <span className="font-bold text-stone-900 block flex items-center gap-1.5 truncate">
-                      {emp.prenom} {emp.nom}
-                      <span className="text-[10px] text-stone-400 font-medium">
-                        ({emp.roleSaaS === 'chef_atelier' ? 'Chef' : emp.roleSaaS === 'vendeur' ? 'Vendeur' : emp.roleSaaS === 'coupeur' ? 'Coupeur' : 'Couturier'})
-                      </span>
-                      {isBlocked && <span className="text-[9px] bg-rose-500 text-white font-medium px-1.5 py-0.2 rounded-md">Bloqué</span>}
-                    </span>
-                    <span className="text-[11px] text-stone-500 block truncate">Email : {emp.email}</span>
-                    <span className="text-[11px] text-stone-500 block">Passe : {emp.motDePasse}</span>
-                  </div>
-                </div>
-              );
-            })}
-
-            {/* Platform SuperAdmin */}
-            <div 
-              onClick={() => quickFill('superadmin@foxcouture.sn', 'superadmin123')}
-              className="bg-emerald-50/60 hover:bg-emerald-50 border border-emerald-200 p-3.5 rounded-2xl text-xs cursor-pointer transition-all flex items-start gap-3 shadow-xs"
-            >
-              <div className="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center shrink-0 mt-0.5">
-                <User className="h-4 w-4" />
-              </div>
-              <div className="space-y-0.5 min-w-0">
-                <span className="font-bold text-stone-900 block">Super-Admin Fox Couture</span>
-                <span className="text-[11px] text-stone-500 block">Email : superadmin@foxcouture.sn</span>
-                <span className="text-[11px] text-stone-500 block">Passe : superadmin123</span>
-              </div>
-            </div>
+            <span>Connexion sécurisée · Fox Couture © {new Date().getFullYear()}</span>
           </div>
         </div>
       </div>

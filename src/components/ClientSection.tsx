@@ -25,9 +25,12 @@ import {
   TrendingUp, 
   ChevronRight,
   ChevronDown,
-  MessageCircle
+  MessageCircle,
+  Users,
+  Coins
 } from 'lucide-react';
 import { buildWhatsAppLink, WhatsAppTemplates } from '../lib/whatsapp';
+import LiveClock from './LiveClock';
 
 export default function ClientSection() {
   const { 
@@ -565,8 +568,70 @@ export default function ClientSection() {
   };
 
 
+  const totalSoldesClients = commandes
+    .filter((c) => c.statut !== 'annule')
+    .reduce((sum, c) => sum + (c.soldeDu || 0), 0);
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 pb-10 animate-fox-in">
+      {/* Editorial Header */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pt-1">
+        <div>
+          <LiveClock variant="inline" />
+          <h1 className="text-3xl sm:text-4xl font-extrabold text-[#191716] tracking-tight font-display">
+            Clients & mesures
+          </h1>
+        </div>
+
+        <button
+          type="button"
+          onClick={openNewClientModal}
+          className="btn-fox-primary text-xs sm:text-sm font-bold self-start sm:self-auto"
+        >
+          <Plus className="w-4 h-4 stroke-[3]" />
+          <span>Nouveau client</span>
+        </button>
+      </div>
+
+      {/* 3-Card KPI Strip */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="bg-gradient-to-br from-[#231f1c] to-[#161412] text-white rounded-3xl p-5 shadow-md flex items-center justify-between border border-white/10">
+          <div>
+            <span className="text-xs text-stone-400 font-semibold block">Clients enregistrés</span>
+            <span className="text-2xl sm:text-3xl font-extrabold font-display tabular mt-1 block">
+              {clients.length}
+            </span>
+          </div>
+          <span className="w-10 h-10 rounded-2xl bg-white/10 flex items-center justify-center text-[#F2B866]">
+            <Users className="w-5 h-5" />
+          </span>
+        </div>
+
+        <div className="card-fox p-5 flex items-center justify-between">
+          <div>
+            <span className="text-xs text-stone-500 font-semibold block">Fiches de mesures</span>
+            <span className="text-2xl sm:text-3xl font-extrabold font-display text-[#191716] tabular mt-1 block">
+              {ficheMesures.length}
+            </span>
+          </div>
+          <span className="w-10 h-10 rounded-2xl bg-[#FFEDE5] flex items-center justify-center text-[#F05A22]">
+            <Ruler className="w-5 h-5" />
+          </span>
+        </div>
+
+        <div className="card-fox p-5 flex items-center justify-between">
+          <div>
+            <span className="text-xs text-stone-500 font-semibold block">Soldes en cours</span>
+            <span className="text-xl sm:text-2xl font-extrabold font-display text-[#F05A22] tabular mt-1 block">
+              {totalSoldesClients.toLocaleString('fr-FR')} {settings.devise || 'FCFA'}
+            </span>
+          </div>
+          <span className="w-10 h-10 rounded-2xl bg-amber-50 flex items-center justify-center text-amber-700">
+            <Coins className="w-5 h-5" />
+          </span>
+        </div>
+      </div>
+
       {/* Mobile view tabs selector */}
       <div className="flex lg:hidden bg-white p-1 rounded-2xl border border-stone-200/60 shadow-xs">
         <button
@@ -589,7 +654,7 @@ export default function ClientSection() {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 lg:gap-8">
         {/* Column 1: Client Directory List */}
-        <div className={`lg:col-span-1 bg-white rounded-3xl border border-stone-200/60 shadow-xs overflow-hidden flex flex-col h-[750px] ${
+        <div className={`lg:col-span-1 card-fox overflow-hidden flex flex-col h-[750px] ${
           activeMobileView === 'list' ? 'flex' : 'hidden lg:flex'
         }`}>
         {/* Header Search & Actions */}
@@ -674,7 +739,7 @@ export default function ClientSection() {
             </div>
 
             {/* Client Profile Header Card */}
-            <div className="bg-white rounded-3xl p-6 sm:p-7 border border-stone-200/60 shadow-xs space-y-6">
+            <div className="card-fox p-6 sm:p-7 space-y-6">
               <div className="flex flex-col sm:flex-row justify-between items-start gap-4 pb-6 border-b border-stone-100">
                 <div className="flex items-center gap-4">
                   <div className="w-16 h-16 rounded-full bg-[#191716] text-white flex items-center justify-center text-xl font-extrabold font-display shadow-xs flex-shrink-0">
@@ -741,24 +806,24 @@ export default function ClientSection() {
                 </div>
 
                 <div className="flex items-center gap-3">
-                  <div className="p-2.5 rounded-none border border-black bg-atelier-beige text-slate-950">
-                    <Mail className="h-4 w-4" />
+                  <div className="p-2.5 rounded-xl bg-[#FBF8F3] text-stone-700 border border-stone-200/60">
+                    <Mail className="h-4 w-4 text-[#F05A22]" />
                   </div>
                   <div className="truncate">
-                    <span className="text-[10px] font-black uppercase tracking-widest text-slate-500 block">Adresse Email</span>
-                    <span className="font-black text-slate-950 truncate block">
+                    <span className="text-[10px] uppercase font-bold text-stone-400 block tracking-wider">Adresse Email</span>
+                    <span className="font-bold text-stone-900 truncate block">
                       {selectedClient.email || 'Non spécifié'}
                     </span>
                   </div>
                 </div>
 
                 <div className="flex items-center gap-3">
-                  <div className="p-2.5 rounded-none border border-black bg-atelier-beige text-slate-950">
-                    <MapPin className="h-4 w-4" />
+                  <div className="p-2.5 rounded-xl bg-[#FBF8F3] text-stone-700 border border-stone-200/60">
+                    <MapPin className="h-4 w-4 text-[#F05A22]" />
                   </div>
                   <div className="truncate">
-                    <span className="text-[10px] font-black uppercase tracking-widest text-slate-500 block">Adresse domicile</span>
-                    <span className="font-black text-slate-950 truncate block">
+                    <span className="text-[10px] uppercase font-bold text-stone-400 block tracking-wider">Adresse domicile</span>
+                    <span className="font-bold text-stone-900 truncate block">
                       {selectedClient.adresse || 'Non spécifiée'}
                     </span>
                   </div>
@@ -769,7 +834,7 @@ export default function ClientSection() {
             {/* Segment 2: Custom Preferences */}
             <div className="card-fox p-6 space-y-6">
               <h3 className="text-lg font-bold text-stone-900 border-b border-stone-100 pb-3 flex items-center gap-2">
-                <Sparkles className="h-4.5 w-4.5 text-[#F05A22]" /> Préférences & remarques d'atelier
+                <Tag className="h-4.5 w-4.5 text-[#F05A22]" /> Préférences & remarques d'atelier
               </h3>
               
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">

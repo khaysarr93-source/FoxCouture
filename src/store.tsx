@@ -3,7 +3,15 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
+import { isSupabaseConfigured } from './lib/supabase';
+import {
+  clearTenantInSupabase,
+  deleteRowFromSupabase,
+  loadTenantFromSupabase,
+  pushTenantToSupabase,
+  TenantCloudSnapshot,
+} from './lib/sync';
 import {
   Client,
   FicheMesure,
@@ -141,6 +149,22 @@ interface AtelierStore {
   addPromoCode: (promo: PromoCode) => void;
   deletePromoCode: (codeName: string) => void;
   togglePromoCode: (codeName: string) => void;
+
+  // Supabase Cloud Sync & Real Company Production Mode
+  syncState: 'idle' | 'syncing' | 'synced' | 'needs_sql' | 'error';
+  lastSyncError: string | null;
+  lastSyncAt: string | null;
+  isProductionMode: boolean;
+  syncNowToSupabase: () => Promise<{ ok: boolean; message: string }>;
+  startRealCompanyMode: (info: {
+    raisonSociale: string;
+    gerantNom: string;
+    telephone: string;
+    adresse: string;
+    email: string;
+    ninea?: string;
+    devise?: string;
+  }) => Promise<{ ok: boolean; message: string }>;
 }
 
 const StoreContext = createContext<AtelierStore | undefined>(undefined);
@@ -812,6 +836,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   
   const [isLoaded, setIsLoaded] = useState(false);
 
+  // Supabase Sync & Production Mode States
+  const [syncState, setSyncState] = useState<'idle' | 'syncing' | 'synced' | 'needs_sql' | 'error'>('idle');
+  const [lastSyncError, setLastSyncError] = useState<string | null>(null);
+  const [lastSyncAt, setLastSyncAt] = useState<string | null>(null);
+  const [isProductionMode, setIsProductionMode] = useState<boolean>(false);
+  const suppressNextAutoSyncRef = useRef<boolean>(false);
+  const userMutatedRef = useRef<boolean>(false);
+
   // SaaS Tenant & Authentication States
   const [tenants, setTenants] = useState<Tenant[]>([]);
   const [promoCodes, setPromoCodes] = useState<PromoCode[]>([]);
@@ -872,10 +904,16 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     localStorage.setItem('fox_couture_pricing', JSON.stringify(pricing));
   }, [pricing]);
 
-  // 2. Load isolated tenant data when currentTenantId changes
+  // 2. Load isolated tenant data when currentTenantId changes (+ hydrate from Supabase if configured)
   useEffect(() => {
     if (!currentTenantId) return;
+    let cancelled = false;
     setIsLoaded(false);
+    userMutatedRef.current = false;
+
+    const prodFlag = localStorage.getItem(`fox_couture_${currentTenantId}_production_mode`) === 'true';
+    setIsProductionMode(prodFlag);
+    const shouldSeedDemo = currentTenantId === 'tenant-fox' && !prodFlag;
 
     try {
       const storedClients = localStorage.getItem(`fox_couture_${currentTenantId}_clients`);
@@ -958,139 +996,195 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setFactures(JSON.parse(storedFact));
         setRetouches(JSON.parse(storedRet));
         setNotifications(JSON.parse(storedNotif));
+      } else if (shouldSeedDemo) {
+        setClients(SEED_CLIENTS);
+        setFicheMesures(SEED_FICHE_MESURES);
+        setCommandes(SEED_COMMANDES);
+        setTissus(SEED_TISSUS);
+        setFournisseurs(SEED_FOURNISSEURS);
+        setEmployes(SEED_EMPLOYES);
+        setRendezVous(SEED_RENDEZVOUS);
+        setFactures(SEED_FACTURES);
+        setRetouches(SEED_RETOUCHES);
+        setNotifications(SEED_NOTIFICATIONS);
       } else {
-        // If no data exists yet
-        if (currentTenantId === 'tenant-fox') {
-          // Maison FOX is pre-seeded
-          setClients(SEED_CLIENTS);
-          setFicheMesures(SEED_FICHE_MESURES);
-          setCommandes(SEED_COMMANDES);
-          setTissus(SEED_TISSUS);
-          setFournisseurs(SEED_FOURNISSEURS);
-          setEmployes(SEED_EMPLOYES);
-          setRendezVous(SEED_RENDEZVOUS);
-          setFactures(SEED_FACTURES);
-          setRetouches(SEED_RETOUCHES);
-          setNotifications(SEED_NOTIFICATIONS);
-        } else {
-          // Other tenants start clean with empty lists
-          setClients([]);
-          setFicheMesures([]);
-          setCommandes([]);
-          setTissus([]);
-          setFournisseurs([]);
-          setEmployes([]);
-          setRendezVous([]);
-          setFactures([]);
-          setRetouches([]);
-          setNotifications([]);
-        }
+        setClients([]);
+        setFicheMesures([]);
+        setCommandes([]);
+        setTissus([]);
+        setFournisseurs([]);
+        setEmployes([]);
+        setRendezVous([]);
+        setFactures([]);
+        setRetouches([]);
+        setNotifications([]);
       }
 
       // POS and cash management loading
       if (storedSessions !== null) {
         setSessionsCaisse(JSON.parse(storedSessions));
+      } else if (shouldSeedDemo) {
+        setSessionsCaisse([
+          {
+            id: 'session-1',
+            dateOuverture: '2026-07-08T08:00:00',
+            dateCloture: '2026-07-08T19:00:00',
+            fondInitial: 50000,
+            montantTheorique: 125000,
+            montantCompte: 125000,
+            ecart: 0,
+            statut: 'cloturee',
+            responsableId: 'emp-1',
+            recapModes: { especes: 80000, mobile_money: 40000, virement: 0, carte: 0 }
+          },
+          {
+            id: 'session-2',
+            dateOuverture: '2026-07-09T08:30:00',
+            fondInitial: 60000,
+            montantTheorique: 60000,
+            statut: 'ouverte',
+            responsableId: 'emp-1'
+          }
+        ]);
       } else {
-        if (currentTenantId === 'tenant-fox') {
-          setSessionsCaisse([
-            {
-              id: 'session-1',
-              dateOuverture: '2026-07-08T08:00:00',
-              dateCloture: '2026-07-08T19:00:00',
-              fondInitial: 50000,
-              montantTheorique: 125000,
-              montantCompte: 125000,
-              ecart: 0,
-              statut: 'cloturee',
-              responsableId: 'emp-1',
-              recapModes: { especes: 80000, mobile_money: 40000, virement: 0, carte: 0 }
-            },
-            {
-              id: 'session-2',
-              dateOuverture: '2026-07-09T08:30:00',
-              fondInitial: 60000,
-              montantTheorique: 60000,
-              statut: 'ouverte',
-              responsableId: 'emp-1'
-            }
-          ]);
-        } else {
-          setSessionsCaisse([]);
-        }
+        setSessionsCaisse([]);
       }
 
       if (storedTickets !== null) {
         setTicketsCaisse(JSON.parse(storedTickets));
+      } else if (shouldSeedDemo) {
+        setTicketsCaisse([
+          {
+            id: 'ticket-1',
+            numero: 'TKT-20260708-001',
+            sessionId: 'session-1',
+            dateHeure: '2026-07-08T10:30:00',
+            montant: 45000,
+            modePaiement: 'especes',
+            statut: 'valide',
+            caissierId: 'emp-1',
+            typeVente: 'commande_acompte',
+            commandeId: 'cmd-1',
+            factureId: 'fact-1'
+          },
+          {
+            id: 'ticket-2',
+            numero: 'TKT-20260708-002',
+            sessionId: 'session-1',
+            dateHeure: '2026-07-08T14:15:00',
+            montant: 40000,
+            modePaiement: 'mobile_money',
+            statut: 'valide',
+            caissierId: 'emp-1',
+            typeVente: 'commande_solde',
+            commandeId: 'cmd-2',
+            factureId: 'fact-2'
+          },
+          {
+            id: 'ticket-3',
+            numero: 'TKT-20260708-003',
+            sessionId: 'session-1',
+            dateHeure: '2026-07-08T16:45:00',
+            montant: 35000,
+            modePaiement: 'especes',
+            statut: 'valide',
+            caissierId: 'emp-1',
+            typeVente: 'vente_libre',
+            descriptionLibre: 'Vente directe de boutons et chutes de tissus brodés de luxe'
+          }
+        ]);
       } else {
-        if (currentTenantId === 'tenant-fox') {
-          setTicketsCaisse([
-            {
-              id: 'ticket-1',
-              numero: 'TKT-20260708-001',
-              sessionId: 'session-1',
-              dateHeure: '2026-07-08T10:30:00',
-              montant: 45000,
-              modePaiement: 'especes',
-              statut: 'valide',
-              caissierId: 'emp-1',
-              typeVente: 'commande_acompte',
-              commandeId: 'cmd-1',
-              factureId: 'fact-1'
-            },
-            {
-              id: 'ticket-2',
-              numero: 'TKT-20260708-002',
-              sessionId: 'session-1',
-              dateHeure: '2026-07-08T14:15:00',
-              montant: 40000,
-              modePaiement: 'mobile_money',
-              statut: 'valide',
-              caissierId: 'emp-1',
-              typeVente: 'commande_solde',
-              commandeId: 'cmd-2',
-              factureId: 'fact-2'
-            },
-            {
-              id: 'ticket-3',
-              numero: 'TKT-20260708-003',
-              sessionId: 'session-1',
-              dateHeure: '2026-07-08T16:45:00',
-              montant: 35000,
-              modePaiement: 'especes',
-              statut: 'valide',
-              caissierId: 'emp-1',
-              typeVente: 'vente_libre',
-              descriptionLibre: 'Vente directe de boutons et chutes de tissus brodés de luxe'
-            }
-          ]);
-        } else {
-          setTicketsCaisse([]);
-        }
+        setTicketsCaisse([]);
       }
 
       if (storedSorties !== null) {
         setSortiesCaisse(JSON.parse(storedSorties));
+      } else if (shouldSeedDemo) {
+        setSortiesCaisse([
+          {
+            id: 'sortie-1',
+            sessionId: 'session-1',
+            dateHeure: '2026-07-08T15:00:00',
+            montant: 5000,
+            motif: 'Achat urgent de fil noir et aiguilles de rechange',
+            responsableId: 'emp-1'
+          }
+        ]);
       } else {
-        if (currentTenantId === 'tenant-fox') {
-          setSortiesCaisse([
-            {
-              id: 'sortie-1',
-              sessionId: 'session-1',
-              dateHeure: '2026-07-08T15:00:00',
-              montant: 5000,
-              motif: 'Achat urgent de fil noir et aiguilles de rechange',
-              responsableId: 'emp-1'
-            }
-          ]);
-        } else {
-          setSortiesCaisse([]);
-        }
+        setSortiesCaisse([]);
       }
     } catch (e) {
       console.error('Error loading isolated tenant data:', e);
     }
     setIsLoaded(true);
+
+    if (isSupabaseConfigured) {
+      (async () => {
+        setSyncState('syncing');
+        const cloudRes = await loadTenantFromSupabase(currentTenantId);
+        if (cancelled) return;
+
+        if (cloudRes.status === 'needs_sql') {
+          setSyncState('needs_sql');
+          setLastSyncError('Tables fox_* absentes dans Supabase.');
+          return;
+        }
+        if (cloudRes.status === 'error') {
+          setSyncState('error');
+          setLastSyncError(cloudRes.error);
+          return;
+        }
+        if (cloudRes.status === 'ok' && cloudRes.hasCloudData && cloudRes.snapshot) {
+          suppressNextAutoSyncRef.current = true;
+          const snap = cloudRes.snapshot;
+          if (snap.settings) setSettings(snap.settings);
+          if (snap.clients) setClients(snap.clients);
+          if (snap.ficheMesures) setFicheMesures(snap.ficheMesures);
+          if (snap.commandes) setCommandes(snap.commandes);
+          if (snap.tissus) setTissus(snap.tissus);
+          if (snap.fournisseurs) setFournisseurs(snap.fournisseurs);
+          if (snap.employes) setEmployes(snap.employes);
+          if (snap.rendezVous) setRendezVous(snap.rendezVous);
+          if (snap.factures) setFactures(snap.factures);
+          if (snap.retouches) setRetouches(snap.retouches);
+          if (snap.sessionsCaisse) setSessionsCaisse(snap.sessionsCaisse);
+          if (snap.ticketsCaisse) setTicketsCaisse(snap.ticketsCaisse);
+          if (snap.sortiesCaisse) setSortiesCaisse(snap.sortiesCaisse);
+          if (snap.notifications) setNotifications(snap.notifications);
+
+          localStorage.setItem(`fox_couture_${currentTenantId}_production_mode`, 'true');
+          setIsProductionMode(true);
+          setSyncState('synced');
+          setLastSyncError(null);
+          setLastSyncAt(new Date().toLocaleTimeString('fr-FR'));
+        } else if (cloudRes.status === 'ok') {
+          setSyncState('synced');
+          setLastSyncError(null);
+        }
+      })();
+    }
+
+    return () => {
+      cancelled = true;
+    };
   }, [currentTenantId]);
+
+  const buildCurrentSnapshot = (): TenantCloudSnapshot => ({
+    settings,
+    clients,
+    ficheMesures,
+    commandes,
+    tissus,
+    fournisseurs,
+    employes,
+    rendezVous,
+    factures,
+    retouches,
+    sessionsCaisse,
+    ticketsCaisse,
+    sortiesCaisse,
+    notifications,
+  });
 
   // 3. Save isolated tenant data back to localStorage whenever state changes
   useEffect(() => {
@@ -1111,7 +1205,174 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     localStorage.setItem(`fox_couture_${currentTenantId}_sorties_caisse`, JSON.stringify(sortiesCaisse));
   }, [clients, ficheMesures, commandes, tissus, fournisseurs, employes, rendezVous, factures, retouches, notifications, settings, sessionsCaisse, ticketsCaisse, sortiesCaisse, isLoaded, currentTenantId]);
 
+  // 3b. Debounced auto-sync to Supabase when user mutates data or production mode is active
+  useEffect(() => {
+    if (!isLoaded || !currentTenantId || !isSupabaseConfigured) return;
+    if (syncState === 'needs_sql') return;
+    if (suppressNextAutoSyncRef.current) {
+      suppressNextAutoSyncRef.current = false;
+      return;
+    }
+    if (!isProductionMode && !userMutatedRef.current) return;
+
+    const timer = setTimeout(async () => {
+      setSyncState('syncing');
+      const res = await pushTenantToSupabase(currentTenantId, buildCurrentSnapshot());
+      if (res.ok) {
+        setSyncState('synced');
+        setLastSyncError(null);
+        setLastSyncAt(new Date().toLocaleTimeString('fr-FR'));
+      } else if (res.needsSql) {
+        setSyncState('needs_sql');
+        setLastSyncError(res.message);
+      } else {
+        setSyncState('error');
+        setLastSyncError(res.message);
+      }
+    }, 900);
+
+    return () => clearTimeout(timer);
+  }, [clients, ficheMesures, commandes, tissus, fournisseurs, employes, rendezVous, factures, retouches, notifications, settings, sessionsCaisse, ticketsCaisse, sortiesCaisse, isLoaded, currentTenantId, isProductionMode]);
+
+  const syncNowToSupabase = async (): Promise<{ ok: boolean; message: string }> => {
+    if (!currentTenantId) return { ok: false, message: 'Aucun atelier actif.' };
+    setSyncState('syncing');
+    const res = await pushTenantToSupabase(currentTenantId, buildCurrentSnapshot());
+    if (res.ok) {
+      setSyncState('synced');
+      setLastSyncError(null);
+      setLastSyncAt(new Date().toLocaleTimeString('fr-FR'));
+    } else if (res.needsSql) {
+      setSyncState('needs_sql');
+      setLastSyncError(res.message);
+    } else {
+      setSyncState('error');
+      setLastSyncError(res.message);
+    }
+    return { ok: res.ok, message: res.message };
+  };
+
+  const startRealCompanyMode = async (info: {
+    raisonSociale: string;
+    gerantNom: string;
+    telephone: string;
+    adresse: string;
+    email: string;
+    ninea?: string;
+    devise?: string;
+  }): Promise<{ ok: boolean; message: string }> => {
+    const newSettings: AppSettings = {
+      ...settings,
+      raisonSociale: info.raisonSociale.trim() || settings.raisonSociale,
+      telephone: info.telephone.trim() || settings.telephone,
+      adresse: info.adresse.trim() || settings.adresse,
+      emailAtelier: info.email.trim() || settings.emailAtelier,
+      ninea: info.ninea !== undefined ? info.ninea.trim() : settings.ninea,
+      devise: info.devise?.trim() || settings.devise || 'FCFA',
+    };
+
+    const nameParts = info.gerantNom.trim().split(/\s+/);
+    const gerantPrenom = nameParts[0] || 'Gérant';
+    const gerantNom = nameParts.slice(1).join(' ') || 'Atelier';
+
+    const ownerEmployee: Employe = {
+      id: `emp-owner-${Date.now()}`,
+      prenom: gerantPrenom,
+      nom: gerantNom,
+      role: 'chef_atelier',
+      specialite: ['Direction', 'Coupe', 'Essayage'],
+      statut: 'actif',
+      chargeTravail: 0,
+      avatarColor: 'bg-[#F05A22] text-white',
+      telephone: newSettings.telephone,
+      email: info.email.trim().toLowerCase() || undefined,
+      roleSaaS: 'tenant_admin',
+      accesActif: true,
+    };
+
+    suppressNextAutoSyncRef.current = true;
+    localStorage.setItem(`fox_couture_${currentTenantId}_production_mode`, 'true');
+    setIsProductionMode(true);
+    userMutatedRef.current = true;
+
+    setSettings(newSettings);
+    setClients([]);
+    setFicheMesures([]);
+    setCommandes([]);
+    setTissus([]);
+    setFournisseurs([]);
+    setEmployes([ownerEmployee]);
+    setRendezVous([]);
+    setFactures([]);
+    setRetouches([]);
+    setSessionsCaisse([]);
+    setTicketsCaisse([]);
+    setSortiesCaisse([]);
+    setNotifications([]);
+
+    setTenants(prev => prev.map(t => (
+      t.id === currentTenantId
+        ? {
+            ...t,
+            raisonSociale: newSettings.raisonSociale,
+            adresse: newSettings.adresse,
+            admin: {
+              ...t.admin,
+              nom: info.gerantNom.trim() || t.admin.nom,
+              email: info.email.trim() || t.admin.email,
+            },
+          }
+        : t
+    )));
+
+    const freshSnapshot: TenantCloudSnapshot = {
+      settings: newSettings,
+      clients: [],
+      ficheMesures: [],
+      commandes: [],
+      tissus: [],
+      fournisseurs: [],
+      employes: [ownerEmployee],
+      rendezVous: [],
+      factures: [],
+      retouches: [],
+      sessionsCaisse: [],
+      ticketsCaisse: [],
+      sortiesCaisse: [],
+      notifications: [],
+    };
+
+    if (!isSupabaseConfigured) {
+      return {
+        ok: true,
+        message: 'Entreprise réelle initialisée en local (données démo vidées).',
+      };
+    }
+
+    setSyncState('syncing');
+    await clearTenantInSupabase(currentTenantId);
+    const pushRes = await pushTenantToSupabase(currentTenantId, freshSnapshot);
+    if (pushRes.ok) {
+      setSyncState('synced');
+      setLastSyncError(null);
+      setLastSyncAt(new Date().toLocaleTimeString('fr-FR'));
+      return {
+        ok: true,
+        message: `Entreprise « ${newSettings.raisonSociale} » créée et enregistrée dans Supabase (tables fox_entreprises & fox_employes).`,
+      };
+    }
+    if (pushRes.needsSql) {
+      setSyncState('needs_sql');
+      setLastSyncError(pushRes.message);
+    } else {
+      setSyncState('error');
+      setLastSyncError(pushRes.message);
+    }
+    return { ok: false, message: pushRes.message };
+  };
+
   const updateSettings = (updated: AppSettings) => {
+    userMutatedRef.current = true;
     setSettings(updated);
     setTenants(prev => prev.map(t => {
       if (t.id === currentTenantId) {
@@ -1128,6 +1389,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const sessionCaisseActive = sessionsCaisse.find(s => s.statut === 'ouverte') || null;
 
   const ouvrirSessionCaisse = (fondInitial: number, responsableId: string): SessionCaisse => {
+    userMutatedRef.current = true;
     const active = sessionsCaisse.find(s => s.statut === 'ouverte');
     if (active) {
       return active;
@@ -1145,6 +1407,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const cloturerSessionCaisse = (montantCompte: number) => {
+    userMutatedRef.current = true;
     const active = sessionsCaisse.find(s => s.statut === 'ouverte');
     if (!active) return;
 
@@ -1196,6 +1459,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const addTicketCaisse = (ticket: Omit<TicketCaisse, 'id' | 'numero' | 'dateHeure' | 'statut' | 'sessionId'>): TicketCaisse => {
+    userMutatedRef.current = true;
     const active = sessionsCaisse.find(s => s.statut === 'ouverte');
     if (!active) {
       throw new Error("Aucune session de caisse active. Veuillez d'abord ouvrir la caisse.");
@@ -1281,6 +1545,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const annulerTicketCaisse = (ticketId: string, motif: string) => {
+    userMutatedRef.current = true;
     const ticket = ticketsCaisse.find(t => t.id === ticketId);
     if (!ticket) return;
 
@@ -1347,6 +1612,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const addSortieCaisse = (sortie: Omit<SortieCaisse, 'id' | 'dateHeure' | 'sessionId'>): SortieCaisse => {
+    userMutatedRef.current = true;
     const active = sessionsCaisse.find(s => s.statut === 'ouverte');
     if (!active) {
       throw new Error("Aucune session de caisse active. Saisir une dépense nécessite une caisse ouverte.");
@@ -1482,6 +1748,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   // CLIENTS CRUD
   const addClient = (clientData: Omit<Client, 'id' | 'dateCreation' | 'avatarColor'>) => {
+    userMutatedRef.current = true;
     const id = `cli-${Date.now()}`;
     const avatarColor = AVATAR_COLORS[Math.floor(Math.random() * AVATAR_COLORS.length)];
     const newClient: Client = {
@@ -1495,18 +1762,21 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const updateClient = (updatedClient: Client) => {
+    userMutatedRef.current = true;
     setClients(prev => prev.map(c => c.id === updatedClient.id ? updatedClient : c));
   };
 
   const deleteClient = (id: string) => {
+    userMutatedRef.current = true;
     setClients(prev => prev.filter(c => c.id !== id));
-    // Remove client's measurements and cancel meetings / orders or keep them orphaned. Let's filter out measures
     setFicheMesures(prev => prev.filter(m => m.clientId !== id));
     setRendezVous(prev => prev.filter(r => r.clientId !== id));
+    deleteRowFromSupabase('fox_clients', id);
   };
 
   // MEASUREMENTS CRUD
   const addFicheMesure = (mesureData: Omit<FicheMesure, 'id' | 'datePrise'>) => {
+    userMutatedRef.current = true;
     const id = `mesure-${Date.now()}`;
     const newMesure: FicheMesure = {
       ...mesureData,
@@ -1518,15 +1788,19 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const updateFicheMesure = (updatedMesure: FicheMesure) => {
+    userMutatedRef.current = true;
     setFicheMesures(prev => prev.map(m => m.id === updatedMesure.id ? updatedMesure : m));
   };
 
   const deleteFicheMesure = (id: string) => {
+    userMutatedRef.current = true;
     setFicheMesures(prev => prev.filter(m => m.id !== id));
+    deleteRowFromSupabase('fox_mesures', id);
   };
 
   // ORDERS CRUD
   const addCommande = (commandeData: Omit<Commande, 'id' | 'reference' | 'dateCommande' | 'soldeDu' | 'etapesProduction'>) => {
+    userMutatedRef.current = true;
     const id = `cmd-${Date.now()}`;
     // Reference format CMD-2026-XXX
     const year = new Date().getFullYear();
@@ -1541,14 +1815,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           id: `et-${id}-${idx + 1}`,
           libelle,
           statut: 'a_faire',
-          responsableId: idx % 3 === 0 ? 'emp-1' : idx % 3 === 1 ? 'emp-2' : 'emp-3'
+          responsableId: commandeData.tailleurId || (idx % 3 === 0 ? 'emp-1' : idx % 3 === 1 ? 'emp-2' : 'emp-3')
         }))
       : [
-          { id: `et-${id}-1`, libelle: 'coupe', statut: 'a_faire', responsableId: 'emp-1' },
-          { id: `et-${id}-2`, libelle: 'montage', statut: 'a_faire', responsableId: 'emp-3' },
-          { id: `et-${id}-3`, libelle: 'essayage', statut: 'a_faire', responsableId: 'emp-1' },
-          { id: `et-${id}-4`, libelle: 'finition', statut: 'a_faire', responsableId: isHomme ? 'emp-1' : 'emp-2' },
-          { id: `et-${id}-5`, libelle: 'repassage', statut: 'a_faire', responsableId: 'emp-3' }
+          { id: `et-${id}-1`, libelle: 'coupe', statut: 'a_faire', responsableId: commandeData.tailleurId || 'emp-1' },
+          { id: `et-${id}-2`, libelle: 'montage', statut: 'a_faire', responsableId: commandeData.tailleurId || 'emp-3' },
+          { id: `et-${id}-3`, libelle: 'essayage', statut: 'a_faire', responsableId: commandeData.tailleurId || 'emp-1' },
+          { id: `et-${id}-4`, libelle: 'finition', statut: 'a_faire', responsableId: commandeData.tailleurId || (isHomme ? 'emp-1' : 'emp-2') },
+          { id: `et-${id}-5`, libelle: 'repassage', statut: 'a_faire', responsableId: commandeData.tailleurId || 'emp-3' }
         ];
 
     const newCommande: Commande = {
@@ -1579,7 +1853,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           id: `reg-${id}-initial`,
           date: new Date().toISOString().split('T')[0],
           montant: commandeData.acompteVerse,
-          mode: 'especes',
+          mode: commandeData.modePaiementAcompte || 'especes',
           reference: 'Acompte initial'
         }
       ] : []
@@ -1606,6 +1880,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const updateCommande = (updatedCommande: Commande) => {
+    userMutatedRef.current = true;
     // Calculate new solde
     const soldeDu = Math.max(0, updatedCommande.montantTotal - updatedCommande.acompteVerse);
     const finalizedCommande = { ...updatedCommande, soldeDu };
@@ -1630,6 +1905,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const updateCommandeStatut = (id: string, statut: StatutCommande) => {
+    userMutatedRef.current = true;
     setCommandes(prev => prev.map(c => {
       if (c.id === id) {
         const updated = { ...c, statut };
@@ -1655,6 +1931,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const updateEtapeProduction = (commandeId: string, etapeId: string, updates: Partial<EtapeProduction>) => {
+    userMutatedRef.current = true;
     setCommandes(prev => prev.map(c => {
       if (c.id === commandeId) {
         let deductStockTriggered = false;
@@ -1722,14 +1999,21 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const deleteCommande = (id: string) => {
+    userMutatedRef.current = true;
+    const removedFactures = factures.filter(f => f.commandeId === id).map(f => f.id);
+    const removedRdvs = rendezVous.filter(r => r.commandeId === id).map(r => r.id);
     setCommandes(prev => prev.filter(c => c.id !== id));
     setFactures(prev => prev.filter(f => f.commandeId !== id));
     setRendezVous(prev => prev.filter(r => r.commandeId !== id));
     setRetouches(prev => prev.filter(rt => rt.commandeId !== id));
+    deleteRowFromSupabase('fox_commandes', id);
+    removedFactures.forEach(fid => deleteRowFromSupabase('fox_factures', fid));
+    removedRdvs.forEach(rid => deleteRowFromSupabase('fox_rendez_vous', rid));
   };
 
   // TISSUS STOCK CRUD
   const addTissu = (tissuData: Omit<Tissu, 'id'>) => {
+    userMutatedRef.current = true;
     const id = `tissu-${Date.now()}`;
     const newTissu: Tissu = { ...tissuData, id };
     setTissus(prev => {
@@ -1741,6 +2025,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const updateTissu = (updatedTissu: Tissu) => {
+    userMutatedRef.current = true;
     setTissus(prev => {
       const list = prev.map(t => t.id === updatedTissu.id ? updatedTissu : t);
       triggerStockAlertIfNeeded(list);
@@ -1749,10 +2034,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const deleteTissu = (id: string) => {
+    userMutatedRef.current = true;
     setTissus(prev => prev.filter(t => t.id !== id));
+    deleteRowFromSupabase('fox_tissus', id);
   };
 
   const adjustTissuStock = (id: string, change: number) => {
+    userMutatedRef.current = true;
     setTissus(prev => {
       const list = prev.map(t => {
         if (t.id === id) {
@@ -1768,6 +2056,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   // FOURNISSEURS CRUD
   const addFournisseur = (fournisseurData: Omit<Fournisseur, 'id'>) => {
+    userMutatedRef.current = true;
     const id = `fourn-${Date.now()}`;
     const newFourn: Fournisseur = { ...fournisseurData, id };
     setFournisseurs(prev => [newFourn, ...prev]);
@@ -1775,15 +2064,19 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const updateFournisseur = (updatedFourn: Fournisseur) => {
+    userMutatedRef.current = true;
     setFournisseurs(prev => prev.map(f => f.id === updatedFourn.id ? updatedFourn : f));
   };
 
   const deleteFournisseur = (id: string) => {
+    userMutatedRef.current = true;
     setFournisseurs(prev => prev.filter(f => f.id !== id));
+    deleteRowFromSupabase('fox_fournisseurs', id);
   };
 
   // EMPLOYEES CRUD
   const addEmploye = (employeData: Omit<Employe, 'id' | 'chargeTravail' | 'avatarColor'>) => {
+    userMutatedRef.current = true;
     const id = `emp-${Date.now()}`;
     const avatarColor = AVATAR_COLORS[Math.floor(Math.random() * AVATAR_COLORS.length)];
     const newEmp: Employe = {
@@ -1797,15 +2090,19 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const updateEmploye = (updatedEmp: Employe) => {
+    userMutatedRef.current = true;
     setEmployes(prev => prev.map(e => e.id === updatedEmp.id ? updatedEmp : e));
   };
 
   const deleteEmploye = (id: string) => {
+    userMutatedRef.current = true;
     setEmployes(prev => prev.filter(e => e.id !== id));
+    deleteRowFromSupabase('fox_employes', id);
   };
 
   // APPOINTMENTS CRUD
   const addRendezVous = (rdvData: Omit<RendezVous, 'id' | 'statut'>) => {
+    userMutatedRef.current = true;
     const id = `rdv-${Date.now()}`;
     const newRdv: RendezVous = {
       ...rdvData,
@@ -1823,17 +2120,21 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const updateRendezVous = (updatedRdv: RendezVous) => {
+    userMutatedRef.current = true;
     setRendezVous(prev => prev.map(r => r.id === updatedRdv.id ? updatedRdv : r).sort((a, b) => 
       new Date(`${a.date}T${a.heure}`).getTime() - new Date(`${b.date}T${b.heure}`).getTime()
     ));
   };
 
   const deleteRendezVous = (id: string) => {
+    userMutatedRef.current = true;
     setRendezVous(prev => prev.filter(r => r.id !== id));
+    deleteRowFromSupabase('fox_rendez_vous', id);
   };
 
   // BILLING & PAYMENTS
   const addReglement = (factureId: string, regData: Omit<Reglement, 'id' | 'date'>) => {
+    userMutatedRef.current = true;
     const id = `reg-${Date.now()}`;
     const newReg: Reglement = {
       ...regData,
@@ -1896,6 +2197,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     modeAcompte?: ModePaiement,
     refAcompte?: string
   ) => {
+    userMutatedRef.current = true;
     const id = `fact-direct-${Date.now()}`;
     const year = new Date().getFullYear();
     const count = factures.length + 1;
@@ -2070,6 +2372,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const resetDatabase = () => {
     if (window.confirm('Êtes-vous sûr de vouloir réinitialiser Fox Couture ? Toutes vos modifications locales seront écrasées par les données de démonstration.')) {
+      localStorage.removeItem(`fox_couture_${currentTenantId}_production_mode`);
+      setIsProductionMode(false);
+      userMutatedRef.current = false;
       if (currentTenantId === 'tenant-fox') {
         setClients(SEED_CLIENTS);
         setFicheMesures(SEED_FICHE_MESURES);
@@ -2191,7 +2496,15 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       promoCodes,
       addPromoCode,
       deletePromoCode,
-      togglePromoCode
+      togglePromoCode,
+
+      // Supabase Sync & Production Mode
+      syncState,
+      lastSyncError,
+      lastSyncAt,
+      isProductionMode,
+      syncNowToSupabase,
+      startRealCompanyMode
     }}>
       {children}
     </StoreContext.Provider>

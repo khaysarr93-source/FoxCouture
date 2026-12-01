@@ -1065,61 +1065,63 @@ export default function PosCaisseSection() {
                     mobilePosTab === 'cart' ? 'flex' : 'hidden lg:flex'
                   }`}>
                     <div>
-                    <div className="flex justify-between items-center pb-3 border-b border-black/10 mb-4">
-                      <div className="flex items-center gap-1.5">
-                        <ShoppingBag className="h-4 w-4 text-atelier-gold" />
-                        <h4 className="font-display font-black text-sm uppercase tracking-wider text-slate-950 dark:text-white">Ticket Courant</h4>
+                    <div className="flex justify-between items-center pb-3 border-b border-stone-200/70 mb-4">
+                      <div className="flex items-center gap-2">
+                        <span className="w-7 h-7 rounded-xl bg-[#FFEDE5] text-[#F05A22] flex items-center justify-center">
+                          <ShoppingBag className="h-3.5 w-3.5" />
+                        </span>
+                        <h4 className="font-display font-extrabold text-sm tracking-tight text-[#191716]">Ticket Courant</h4>
                       </div>
-                      <span className="text-[10px] font-mono font-bold bg-slate-100 dark:bg-zinc-800 px-2 py-0.5 border border-black/10">
+                      <span className="text-[11px] font-bold bg-[#FBF8F3] text-stone-700 px-2.5 py-1 rounded-full border border-stone-200/80 tabular">
                         {cart.reduce((sum, item) => sum + item.quantity, 0)} Article(s)
                       </span>
                     </div>
 
                     {/* Cart Items List */}
-                    <div className="space-y-3 max-h-[340px] overflow-y-auto sidebar-scroll pr-1">
+                    <div className="space-y-2.5 max-h-[340px] overflow-y-auto sidebar-scroll pr-1">
                       {cart.length === 0 ? (
                         <div className="text-center py-12 flex flex-col items-center justify-center space-y-3">
-                          <div className="p-3 bg-slate-50 dark:bg-zinc-950 border border-dashed border-black/20 text-slate-300">
-                            <ShoppingBag className="h-8 w-8" />
+                          <div className="p-4 rounded-2xl bg-[#FBF8F3] border border-dashed border-stone-300 text-stone-400">
+                            <ShoppingBag className="h-7 w-7" />
                           </div>
                           <div>
-                            <p className="text-xs font-serif text-slate-500">Votre panier est vide.</p>
-                            <p className="text-[9px] uppercase font-black tracking-wider text-slate-400 mt-0.5">Cliquez sur un article à droite pour l'ajouter</p>
+                            <p className="text-xs font-semibold text-stone-600">Votre panier est vide</p>
+                            <p className="text-[11px] text-stone-400 mt-0.5">Cliquez sur un article à droite pour l'ajouter</p>
                           </div>
                         </div>
                       ) : (
                         cart.map((item) => (
-                          <div key={item.product.id} className="flex items-center justify-between gap-2 p-2 bg-slate-50 dark:bg-zinc-950 border border-black/10 rounded-none text-xs hover:bg-slate-100/50 transition">
+                          <div key={item.product.id} className="flex items-center justify-between gap-2.5 p-2.5 bg-[#FBF8F3] border border-stone-200/70 rounded-2xl text-xs hover:border-[#F05A22]/30 transition">
                             <img
                               src={item.product.image}
                               alt={item.product.name}
                               referrerPolicy="no-referrer"
-                              className="h-9 w-9 object-cover border border-black/10"
+                              className="h-10 w-10 object-cover rounded-xl border border-stone-200/80"
                             />
                             <div className="flex-1 min-w-0">
-                              <span className="font-black text-[10px] block truncate uppercase text-slate-900 dark:text-zinc-100">{item.product.name}</span>
-                              <span className="text-[10px] text-slate-500 font-mono block mt-0.5">{formatPrice(item.product.price)}</span>
+                              <span className="font-bold text-xs block truncate text-[#191716]">{item.product.name}</span>
+                              <span className="text-[11px] text-stone-500 font-medium tabular block mt-0.5">{formatPrice(item.product.price)}</span>
                             </div>
                             
                             {/* Quantity buttons */}
                             <div className="flex items-center gap-1.5">
                               <button
                                 onClick={() => handleRemoveOneFromCart(item.product.id)}
-                                className="h-5 w-5 bg-white border border-black flex items-center justify-center font-bold text-xs hover:bg-slate-100 cursor-pointer"
+                                className="h-6 w-6 rounded-lg bg-white border border-stone-200 flex items-center justify-center font-bold text-xs hover:border-[#F05A22] hover:text-[#F05A22] transition cursor-pointer"
                               >
                                 -
                               </button>
-                              <span className="font-mono font-bold text-xs w-4 text-center">{item.quantity}</span>
+                              <span className="font-bold text-xs w-4 text-center tabular">{item.quantity}</span>
                               <button
                                 onClick={() => handleAddToCart(item.product)}
-                                className="h-5 w-5 bg-white border border-black flex items-center justify-center font-bold text-xs hover:bg-slate-100 cursor-pointer"
+                                className="h-6 w-6 rounded-lg bg-white border border-stone-200 flex items-center justify-center font-bold text-xs hover:border-[#F05A22] hover:text-[#F05A22] transition cursor-pointer"
                               >
                                 +
                               </button>
                             </div>
 
                             <div className="text-right pl-1 min-w-[70px]">
-                              <span className="font-mono font-black text-[11px] block text-slate-900 dark:text-zinc-100">
+                              <span className="font-extrabold text-xs block text-[#191716] tabular">
                                 {formatPrice(item.product.price * item.quantity)}
                               </span>
                             </div>

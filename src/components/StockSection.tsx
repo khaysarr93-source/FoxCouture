@@ -21,8 +21,11 @@ import {
   Phone, 
   Mail, 
   MapPin, 
-  ArrowUpRight 
+  ArrowUpRight,
+  Box,
+  Coins
 } from 'lucide-react';
+import LiveClock from './LiveClock';
 
 export default function StockSection() {
   const { 
@@ -142,10 +145,99 @@ export default function StockSection() {
     return formatPrice(val);
   };
 
+  const lowStockCount = tissus.filter((t) => t.quantiteDisponible <= t.seuilAlerte).length;
+  const totalStockValue = tissus.reduce((sum, t) => sum + (t.quantiteDisponible * t.prixAchat), 0);
+
+  const openCreateModal = () => {
+    if (activeSubTab === 'tissus') {
+      setEditingTissu(null);
+      setTissuRef('');
+      setDesignation('');
+      setCouleur('');
+      setQuantiteDisponible(15);
+      setSeuilAlerte(5);
+      setPrixAchat(12000);
+      setFournisseurId(fournisseurs[0]?.id || '');
+      setCategorie('tissu');
+      setUnite('m');
+      setIsTissuModalOpen(true);
+    } else {
+      setEditingFourn(null);
+      setFournNom('');
+      setFournContact('');
+      setFournPhone('');
+      setFournEmail('');
+      setFournAdresse('');
+      setIsFournModalOpen(true);
+    }
+  };
+
   return (
-    <div className="space-y-6" id="stock-supp-section">
+    <div className="space-y-6 pb-10 animate-fox-in" id="stock-supp-section">
+      {/* Editorial Header */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pt-1">
+        <div>
+          <LiveClock variant="inline" />
+          <h1 className="text-3xl sm:text-4xl font-extrabold text-[#191716] tracking-tight font-display">
+            Stock & Tissus
+          </h1>
+        </div>
+
+        <button
+          type="button"
+          onClick={openCreateModal}
+          className="btn-fox-primary text-xs sm:text-sm font-bold self-start sm:self-auto"
+        >
+          <Plus className="h-4 w-4 stroke-[3]" />
+          <span>{activeSubTab === 'tissus' ? 'Nouveau Tissu' : 'Nouveau Fournisseur'}</span>
+        </button>
+      </div>
+
+      {/* 3-Card KPI Strip */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="card-fox p-5 flex items-center justify-between">
+          <div>
+            <span className="text-xs text-stone-500 font-semibold block">Références en stock</span>
+            <span className="text-2xl sm:text-3xl font-extrabold font-display text-[#191716] tabular mt-1 block">
+              {tissus.length}
+            </span>
+          </div>
+          <span className="w-10 h-10 rounded-2xl bg-[#FFEDE5] flex items-center justify-center text-[#F05A22]">
+            <Box className="w-5 h-5" />
+          </span>
+        </div>
+
+        <div className={`rounded-3xl p-5 flex items-center justify-between border transition ${
+          lowStockCount > 0
+            ? 'bg-gradient-to-br from-[#FFF9EC] to-[#F7EED6] border-amber-200/70 shadow-xs'
+            : 'card-fox'
+        }`}>
+          <div>
+            <span className="text-xs text-[#8C6D32] font-semibold block">Alertes stock bas</span>
+            <span className="text-2xl sm:text-3xl font-extrabold font-display text-[#191716] tabular mt-1 block">
+              {lowStockCount}
+            </span>
+          </div>
+          <span className="w-10 h-10 rounded-2xl bg-amber-500/15 flex items-center justify-center text-amber-700">
+            <AlertTriangle className="w-5 h-5" />
+          </span>
+        </div>
+
+        <div className="bg-gradient-to-br from-[#231f1c] to-[#161412] text-white rounded-3xl p-5 shadow-md flex items-center justify-between border border-white/10">
+          <div>
+            <span className="text-xs text-stone-400 font-semibold block">Valeur estimée du stock</span>
+            <span className="text-xl sm:text-2xl font-extrabold font-display text-[#F2B866] tabular mt-1 block">
+              {formatFCFA(totalStockValue)}
+            </span>
+          </div>
+          <span className="w-10 h-10 rounded-2xl bg-white/10 flex items-center justify-center text-[#F2B866]">
+            <Coins className="w-5 h-5" />
+          </span>
+        </div>
+      </div>
+
       {/* Sub Tabs Controller */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-5 rounded-3xl border border-stone-200/60 shadow-xs">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 card-fox p-4">
         <div className="flex items-center gap-1.5 bg-[#FBF8F3] p-1.5 rounded-2xl border border-stone-200/60">
           <button
             onClick={() => { setActiveSubTab('tissus'); setSearchTerm(''); }}
@@ -165,9 +257,9 @@ export default function StockSection() {
           </button>
         </div>
 
-        {/* Search and Action Row */}
+        {/* Search Row */}
         <div className="flex items-center gap-3 w-full sm:w-auto">
-          <div className="relative flex-1 sm:flex-initial">
+          <div className="relative flex-1 sm:w-64">
             <Search className="absolute left-3.5 top-2.5 h-4 w-4 text-stone-400" />
             <input 
               type="text"
@@ -177,42 +269,6 @@ export default function StockSection() {
               className="w-full bg-[#FBF8F3] border border-stone-200/80 rounded-xl py-2 pl-10 pr-4 text-xs font-medium text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#F05A22]"
             />
           </div>
-
-          {activeSubTab === 'tissus' ? (
-            <button
-              onClick={() => {
-                setEditingTissu(null);
-                setTissuRef('');
-                setDesignation('');
-                setCouleur('');
-                setQuantiteDisponible(15);
-                setSeuilAlerte(5);
-                setPrixAchat(12000);
-                setFournisseurId(fournisseurs[0]?.id || '');
-                setCategorie('tissu');
-                setUnite('m');
-                setIsTissuModalOpen(true);
-              }}
-              className="btn-fox-primary text-xs"
-            >
-              <Plus className="h-4 w-4 stroke-[3]" /> Nouveau Tissu
-            </button>
-          ) : (
-            <button
-              onClick={() => {
-                setEditingFourn(null);
-                setFournNom('');
-                setFournContact('');
-                setFournPhone('');
-                setFournEmail('');
-                setFournAdresse('');
-                setIsFournModalOpen(true);
-              }}
-              className="btn-fox-primary text-xs"
-            >
-              <Plus className="h-4 w-4 stroke-[3]" /> Nouveau Fournisseur
-            </button>
-          )}
         </div>
       </div>
 
@@ -266,7 +322,7 @@ export default function StockSection() {
                 const progressPercent = Math.min(100, (t.quantiteDisponible / maxScale) * 100);
 
                 return (
-                  <div key={t.id} className="bg-white rounded-3xl p-5 border border-stone-200/70 shadow-xs flex flex-col justify-between hover:shadow-md transition">
+                  <div key={t.id} className="card-fox p-5 flex flex-col justify-between">
                     <div className="space-y-4">
                       {/* Badge & Ref */}
                       <div className="flex justify-between items-start gap-2">
@@ -396,7 +452,7 @@ export default function StockSection() {
       {activeSubTab === 'fournisseurs' && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
           {filteredFournisseurs.map(f => (
-            <div key={f.id} className="bg-white rounded-3xl p-5 border border-stone-200/70 shadow-xs flex flex-col justify-between hover:shadow-md transition">
+            <div key={f.id} className="card-fox p-5 flex flex-col justify-between">
               <div className="space-y-4">
                 <div className="flex justify-between items-start">
                   <h3 className="text-sm font-bold text-stone-900">

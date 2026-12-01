@@ -48,6 +48,9 @@ import OnboardingModal from './components/OnboardingModal';
 import FoxLogo from './components/FoxLogo';
 import PWAInstallPrompt from './components/PWAInstallPrompt';
 import NetworkStatusBadge from './components/NetworkStatusBadge';
+import LiveClock from './components/LiveClock';
+import { supabase, isSupabaseConfigured } from './lib/supabase';
+import { phonesMatch } from './lib/auth';
 
 
 export type ActiveTab = 
@@ -67,6 +70,7 @@ export type ActiveTab =
 
 function MainAppContent() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
+  const [openNewOrder, setOpenNewOrder] = useState(false);
   const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
   const [isNotifDropdownOpen, setIsNotifDropdownOpen] = useState(false);
   const [isSettingsDropdownOpen, setIsSettingsDropdownOpen] = useState(false);
@@ -95,6 +99,9 @@ function MainAppContent() {
     localStorage.removeItem('fox_couture_current_user');
     setUserRole('couturier');
     setActiveTab('dashboard');
+    if (isSupabaseConfigured) {
+      supabase.auth.signOut().catch(() => {});
+    }
   };
 
   const { 
@@ -106,9 +113,79 @@ function MainAppContent() {
     tenants,
     currentTenantId,
     setCurrentTenantId,
+    registerTenant,
     userRole,
     setUserRole
   } = useStore();
+
+  // Synchronise le retour OAuth (Google) ou OTP depuis Supabase Auth
+  useEffect(() => {
+    if (!isSupabaseConfigured) return;
+
+    const applySupabaseSession = (session: any) => {
+      if (!session?.user) return;
+      const existingStored = localStorage.getItem('fox_couture_current_user');
+      if (existingStored) return;
+
+      const supaUser = session.user;
+      const meta = supaUser.user_metadata || {};
+      const fullName = String(meta.full_name || meta.name || supaUser.email?.split('@')[0] || 'Artisan');
+      const parts = fullName.trim().split(/\s+/);
+      const email = supaUser.email?.toLowerCase() || '';
+      const phone = supaUser.phone || meta.phone || '';
+
+      const matched = tenants.find(
+        (t) =>
+          (email && t.admin.email?.toLowerCase() === email) ||
+          (phone && phonesMatch(t.admin.telephone, phone))
+      );
+
+      if (matched) {
+        setCurrentTenantId(matched.id);
+      } else if (email || phone) {
+        const atelierName = String(meta.atelier_name || `Atelier ${parts[0]}`);
+        const created = registerTenant({
+          raisonSociale: atelierName,
+          secteur: 'Atelier de Couture',
+          adresse: 'Dakar, Sénégal',
+          statut: 'essai',
+          dateExpiration: new Date(Date.now() + 15 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
+          formule: 'essai',
+          admin: {
+            nom: fullName,
+            email: email || `${phone.replace(/\D/g, '')}@phone.foxcouture.local`,
+            telephone: phone || undefined,
+            motDePasse: `oauth-${supaUser.id.slice(0, 8)}`,
+          },
+        });
+        localStorage.setItem(`fox_couture_${created.id}_production_mode`, 'true');
+        setCurrentTenantId(created.id);
+      }
+
+      setUserRole('tenant_admin');
+      handleLoginSuccess({
+        id: supaUser.id,
+        prenom: parts[0] || 'Artisan',
+        nom: parts.slice(1).join(' '),
+        email: email || undefined,
+        telephone: phone || undefined,
+        roleSaaS: 'tenant_admin',
+        avatarColor: 'bg-[#F05A22] text-white',
+      });
+    };
+
+    supabase.auth.getSession().then(({ data }) => {
+      if (data?.session) applySupabaseSession(data.session);
+    });
+
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (session) applySupabaseSession(session);
+    });
+
+    return () => {
+      listener.subscription.unsubscribe();
+    };
+  }, [tenants.length]);
 
   const activeTenant = tenants.find(t => t.id === currentTenantId);
   const unreadNotifications = notifications.filter(n => !n.lue);
@@ -158,10 +235,12 @@ function MainAppContent() {
       {/* Sidebar principale */}
       <aside className={`
         fixed top-0 bottom-0 left-0 z-50
-        w-64 bg-[#161412] text-white flex flex-col justify-between
+        w-64 bg-gradient-to-b from-[#1d1916] via-[#161412] to-[#100e0d] text-white flex flex-col justify-between
+        border-r border-white/5 shadow-[8px_0_40px_-12px_rgba(0,0,0,0.5)]
         transition-transform duration-300 ease-in-out
         lg:translate-x-0 ${isMobileDrawerOpen ? 'translate-x-0' : '-translate-x-full'}
       `}>
+
         
         {/* Haut de la sidebar : Logo & Navigation */}
         <div className="p-6 space-y-8 flex-1 overflow-y-auto">
@@ -187,52 +266,68 @@ function MainAppContent() {
                 <button
                   key={item.id}
                   onClick={() => handleNavigate(target)}
-                  className={`w-full flex items-center gap-3.5 px-4 py-3 rounded-xl text-sm font-semibold transition-all duration-150 cursor-pointer ${
+                  className={`group relative w-full flex items-center gap-3.5 px-4 py-3 rounded-2xl text-sm font-semibold transition-all duration-200 cursor-pointer ${
                     isActive
-                      ? 'bg-[#F05A22] text-white shadow-sm'
-                      : 'text-stone-400 hover:text-white hover:bg-stone-800/40'
+                      ? 'bg-gradient-to-r from-[#FF7A3D] to-[#F05A22] text-white shadow-[0_8px_20px_-6px_rgba(240,90,34,0.6)]'
+                      : 'text-stone-400 hover:text-white hover:bg-white/5 hover:translate-x-0.5'
                   }`}
                 >
-                  <Icon className={`w-5 h-5 ${isActive ? 'text-white' : 'text-stone-400'}`} />
+                  <Icon className={`w-[18px] h-[18px] transition-transform group-hover:scale-110 ${isActive ? 'text-white' : 'text-stone-500 group-hover:text-[#FF7A3D]'}`} />
                   <span>{item.label}</span>
+                  {isActive && <span className="ml-auto w-1.5 h-1.5 rounded-full bg-white/90" />}
                 </button>
               );
+
             })}
           </nav>
         </div>
 
-        {/* Bas de la sidebar : Encart PLAN PRO (Conforme au PDF) & Profil */}
-        <div className="p-5 border-t border-stone-800/60 space-y-3">
+        {/* Bas de la sidebar : Encart PLAN PRO & Profil */}
+        <div className="p-4 border-t border-white/5 space-y-3 bg-black/20">
           
-          {/* Badge PLAN PRO comme sur le screenshot */}
+          {/* Badge PLAN PRO premium */}
           <div 
             onClick={() => handleNavigate('saas_subscription')}
-            className="bg-[#231F1C] hover:bg-[#2C2723] transition-colors rounded-2xl p-4 border border-stone-800/80 cursor-pointer"
+            className="group relative overflow-hidden bg-gradient-to-br from-[#28221e] to-[#1d1916] hover:from-[#302823] hover:to-[#231e1a] transition-all rounded-2xl p-4 border border-[#E5A855]/25 cursor-pointer shadow-inner"
           >
-            <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#E5A855] font-display">
-              PLAN PRO
+            <div className="absolute -right-4 -top-4 w-16 h-16 rounded-full bg-[#F05A22]/15 blur-xl group-hover:bg-[#F05A22]/25 transition-colors" />
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-[#F2B866] font-display">
+                PLAN PRO
+              </span>
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#F05A22]/20 text-[#FF8A52]">
+                {trialDaysDisplay}j
+              </span>
             </div>
-            <div className="text-xs text-stone-300 font-medium mt-1 leading-snug">
+            <div className="text-xs text-stone-300 font-medium mt-1.5 leading-snug">
               Essai gratuit : {trialDaysDisplay} jours restants
+            </div>
+            <div className="mt-2.5 h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-[#FF7A3D] to-[#F2B866]"
+                style={{ width: `${Math.min(100, Math.max(15, (trialDaysDisplay / 30) * 100))}%` }}
+              />
             </div>
           </div>
 
-          {/* Accès rapide aux Paramètres & Déconnexion */}
-          <div className="flex items-center justify-between pt-1 px-1">
+          {/* Profil utilisateur + Paramètres + Déconnexion */}
+          <div className="flex items-center justify-between pt-1 px-1 gap-2">
             <button
               onClick={() => handleNavigate('settings')}
-              className={`p-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition ${
-                activeTab === 'settings' ? 'text-[#F05A22]' : 'text-stone-400 hover:text-white'
+              className={`flex-1 p-2 rounded-xl text-xs font-semibold flex items-center gap-2.5 transition cursor-pointer ${
+                activeTab === 'settings'
+                  ? 'bg-white/10 text-[#FF7A3D]'
+                  : 'text-stone-400 hover:text-white hover:bg-white/5'
               }`}
               title="Paramètres de l'Atelier"
             >
-              <Settings className="w-4 h-4" />
-              <span>Paramètres</span>
+              <Settings className="w-4 h-4 shrink-0" />
+              <span className="truncate">Paramètres</span>
             </button>
 
             <button
               onClick={handleLogout}
-              className="text-stone-500 hover:text-rose-400 p-2 rounded-xl transition"
+              className="text-stone-500 hover:text-rose-400 hover:bg-rose-500/10 p-2 rounded-xl transition cursor-pointer"
               title="Se déconnecter"
             >
               <LogOut className="w-4 h-4" />
@@ -247,51 +342,73 @@ function MainAppContent() {
          ======================================================== */}
       <div className="flex-1 lg:pl-64 flex flex-col min-h-screen">
         
-        {/* Topbar compacte (Mobile / Tablette / Notifications) */}
-        <header className="sticky top-0 z-30 bg-[#FBF8F3]/90 backdrop-blur-md px-4 sm:px-8 py-3.5 flex items-center justify-between border-b border-stone-200/40">
+        {/* Topbar verre dépoli */}
+        <header className="sticky top-0 z-30 bg-[#FBF8F3]/80 backdrop-blur-xl px-4 sm:px-8 py-3.5 flex items-center justify-between border-b border-stone-200/50">
           
-          {/* Gauche : Bouton menu burger sur mobile/tablette */}
+          {/* Gauche : Menu burger mobile & badge atelier */}
           <div className="flex items-center gap-3">
             <button
               onClick={() => setIsMobileDrawerOpen(true)}
-              className="lg:hidden p-2 rounded-xl bg-white border border-stone-200/60 shadow-xs text-stone-800 hover:bg-stone-50 cursor-pointer"
+              className="lg:hidden p-2.5 rounded-xl bg-white/90 border border-stone-200/70 shadow-xs text-stone-800 hover:bg-white hover:border-[#F05A22]/40 transition cursor-pointer"
               title="Menu"
             >
               <Menu className="w-5 h-5" />
             </button>
 
-            {/* Atelier actif selector (discret et propre) */}
-            <div className="hidden sm:flex items-center gap-2 bg-white/80 px-3 py-1.5 rounded-full border border-stone-200/60 text-xs font-medium text-stone-700">
-              <span className="w-2 h-2 rounded-full bg-[#F05A22]"></span>
+            {/* Atelier actif selector */}
+            <div className="hidden sm:flex items-center gap-2.5 bg-white/85 backdrop-blur-md px-3.5 py-1.5 rounded-full border border-stone-200/70 shadow-[0_2px_8px_-4px_rgba(25,23,22,0.08)] text-xs font-medium text-stone-700">
+              <span className="relative flex h-2 w-2">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#F05A22] opacity-60"></span>
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-[#F05A22]"></span>
+              </span>
               <span className="font-bold text-[#191716]">{activeTenant?.raisonSociale || settings.raisonSociale}</span>
-              <span className="text-stone-400">·</span>
-              <span className="text-[11px] uppercase tracking-wider text-stone-500 font-semibold">{userRole}</span>
+              <span className="text-stone-300">•</span>
+              <span className="text-[10px] uppercase tracking-wider text-stone-500 font-bold bg-stone-100 px-2 py-0.5 rounded-full">
+                {userRole.replace('_', ' ')}
+              </span>
             </div>
+
+            {/* Horloge temps réel */}
+            <LiveClock variant="pill" />
           </div>
 
-          {/* Droite : Notifications, Statut Supabase & Actions système */}
+          {/* Droite : Actions rapides, Statut Supabase, Notifications & Profil */}
           <div className="flex items-center gap-2.5">
             {/* Statut de synchronisation Supabase */}
             <NetworkStatusBadge />
+
+            {/* Action rapide Nouvelle Commande (desktop) */}
+            {activeTab !== 'commandes' && (
+              <button
+                onClick={() => {
+                  setOpenNewOrder(true);
+                  handleNavigate('commandes');
+                }}
+                className="hidden md:inline-flex btn-fox-primary !py-2 !px-3.5 text-xs"
+              >
+                <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
+                <span>Commande</span>
+              </button>
+            )}
 
             {/* Cloche de notifications */}
             <div className="relative">
               <button
                 onClick={() => setIsNotifDropdownOpen(!isNotifDropdownOpen)}
-                className="w-10 h-10 rounded-full bg-white border border-stone-200/60 shadow-xs flex items-center justify-center text-stone-700 hover:bg-stone-50 transition relative cursor-pointer"
+                className="w-10 h-10 rounded-full bg-white/90 border border-stone-200/70 shadow-xs flex items-center justify-center text-stone-700 hover:bg-white hover:border-[#F05A22]/40 hover:text-[#F05A22] transition relative cursor-pointer"
                 title="Notifications"
               >
                 <Bell className="w-4 h-4" />
                 {unreadNotifications.length > 0 && (
-                  <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-[#F05A22]"></span>
+                  <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-[#F05A22] ring-2 ring-white"></span>
                 )}
               </button>
 
               {/* Dropdown notifications */}
               {isNotifDropdownOpen && (
-                <div className="absolute right-0 mt-2 w-80 bg-white rounded-2xl shadow-xl border border-stone-200/70 p-4 z-50">
+                <div className="absolute right-0 mt-2.5 w-80 bg-white/95 backdrop-blur-xl rounded-2xl shadow-[0_20px_50px_-15px_rgba(25,23,22,0.2)] border border-stone-200/80 p-4 z-50 animate-fox-pop">
                   <div className="flex items-center justify-between pb-3 border-b border-stone-100">
-                    <span className="text-xs font-bold text-[#191716]">Alertes ({unreadNotifications.length})</span>
+                    <span className="text-xs font-extrabold text-[#191716]">Alertes ({unreadNotifications.length})</span>
                     {unreadNotifications.length > 0 && (
                       <button 
                         onClick={() => markAllNotificationsAsRead()}
@@ -304,13 +421,13 @@ function MainAppContent() {
                   <div className="py-2 space-y-2 max-h-64 overflow-y-auto">
                     {notifications.length > 0 ? (
                       notifications.slice(0, 5).map(n => (
-                        <div key={n.id} className="p-2.5 rounded-xl bg-stone-50 text-xs space-y-1">
+                        <div key={n.id} className="p-3 rounded-xl bg-[#FBF8F3] border border-stone-200/50 text-xs space-y-1 hover:border-[#F05A22]/30 transition">
                           <p className="font-bold text-stone-900">{n.titre}</p>
-                          <p className="text-stone-600 text-[11px]">{n.message}</p>
+                          <p className="text-stone-600 text-[11px] leading-relaxed">{n.message}</p>
                         </div>
                       ))
                     ) : (
-                      <p className="text-xs text-stone-400 text-center py-4">Aucune nouvelle alerte</p>
+                      <p className="text-xs text-stone-400 text-center py-6">Aucune nouvelle alerte</p>
                     )}
                   </div>
                 </div>
@@ -320,34 +437,50 @@ function MainAppContent() {
             {/* Guide d'accueil Atelier */}
             <button
               onClick={() => setIsOnboardingOpen(true)}
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-stone-200/60 shadow-xs text-xs font-bold text-stone-800 hover:bg-stone-50 cursor-pointer"
+              className="hidden sm:inline-flex btn-fox-ghost !py-2 !px-3 !text-xs"
               title="Guide d'accueil"
             >
               <Sparkles className="w-3.5 h-3.5 text-[#F05A22]" />
-              <span>Guide d'accueil</span>
+              <span>Guide</span>
             </button>
+
+            {/* Avatar utilisateur */}
+            <div
+              className="hidden sm:flex w-9 h-9 rounded-full bg-gradient-to-br from-[#FF7A3D] to-[#F05A22] text-white font-bold text-xs items-center justify-center shadow-[0_4px_12px_-2px_rgba(240,90,34,0.45)] ring-2 ring-white select-none"
+              title={currentUser?.nom || currentUser?.email || 'Utilisateur'}
+            >
+              {(currentUser?.nom || currentUser?.email || 'FC').slice(0, 2).toUpperCase()}
+            </div>
 
           </div>
         </header>
 
         {/* Contenu principal de la page sélectionnée */}
-        <main className="flex-1 px-4 sm:px-8 py-6 max-w-7xl w-full mx-auto">
+        <main className="flex-1 px-4 sm:px-8 py-6 pb-24 lg:pb-8 max-w-7xl w-full mx-auto">
           <AnimatePresence mode="wait">
             <motion.div
               key={activeTab}
-              initial={{ opacity: 0, y: 10 }}
+              initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
-              transition={{ duration: 0.15 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.2, ease: 'easeOut' }}
             >
               {activeTab === 'dashboard' && (
                 <Dashboard 
                   setActiveTab={(tab: string) => handleNavigate(tab as ActiveTab)} 
-                  onNewOrder={() => handleNavigate('commandes')}
+                  onNewOrder={() => {
+                    setOpenNewOrder(true);
+                    handleNavigate('commandes');
+                  }}
                 />
               )}
               {activeTab === 'clients' && <ClientSection />}
-              {activeTab === 'commandes' && <OrderSection />}
+              {activeTab === 'commandes' && (
+                <OrderSection
+                  initialCreateMode={openNewOrder}
+                  onConsumeCreateMode={() => setOpenNewOrder(false)}
+                />
+              )}
               {activeTab === 'atelier' && <AtelierSection />}
               {activeTab === 'calendrier' && <CalendarSection />}
               {activeTab === 'pos_caisse' && <PosCaisseSection />}
@@ -372,24 +505,38 @@ function MainAppContent() {
         <PWAInstallPrompt />
 
         {/* ========================================================
-            3. BARRE DE NAVIGATION INFÉRIEURE MOBILE (Bottom Bar)
+            3. BARRE DE NAVIGATION INFÉRIEURE MOBILE FLOTTANTE
            ======================================================== */}
-        <nav className="lg:hidden sticky bottom-0 z-40 bg-white/95 backdrop-blur-md border-t border-stone-200/80 px-2 py-2 flex items-center justify-around shadow-lg">
+        <nav className="lg:hidden fixed bottom-3 left-3 right-3 z-40 bg-[#161412]/95 backdrop-blur-xl border border-white/10 rounded-2xl px-2 py-2 flex items-center justify-around shadow-[0_12px_36px_-8px_rgba(0,0,0,0.45)]">
           {[
             { id: 'dashboard', label: 'Accueil', icon: LayoutDashboard },
-            { id: 'commandes', label: 'Commandes', icon: ShoppingBag },
             { id: 'clients', label: 'Clients', icon: Users },
+            { id: 'commandes', label: 'Commandes', icon: ShoppingBag, primary: true },
             { id: 'pos_caisse', label: 'Caisse', icon: Wallet },
-            { id: 'settings', label: 'Paramètres', icon: Settings },
+            { id: 'settings', label: 'Réglages', icon: Settings },
           ].map((nav) => {
             const isActive = activeTab === nav.id;
             const Icon = nav.icon;
+            if (nav.primary) {
+              return (
+                <button
+                  key={nav.id}
+                  onClick={() => handleNavigate(nav.id as ActiveTab)}
+                  className="flex flex-col items-center -mt-6 cursor-pointer"
+                >
+                  <span className={`w-12 h-12 rounded-2xl flex items-center justify-center bg-gradient-to-br from-[#FF7A3D] to-[#F05A22] text-white shadow-[0_8px_20px_-4px_rgba(240,90,34,0.65)] ring-4 ring-[#FBF8F3] transition-transform active:scale-95 ${isActive ? 'scale-105' : ''}`}>
+                    <Icon className="w-5 h-5 stroke-[2.2]" />
+                  </span>
+                  <span className={`text-[10px] mt-1 font-bold ${isActive ? 'text-[#FF7A3D]' : 'text-stone-400'}`}>{nav.label}</span>
+                </button>
+              );
+            }
             return (
               <button
                 key={nav.id}
                 onClick={() => handleNavigate(nav.id as ActiveTab)}
-                className={`flex flex-col items-center gap-1 py-1 px-3 rounded-xl transition ${
-                  isActive ? 'text-[#F05A22] font-bold' : 'text-stone-400 hover:text-stone-700 font-medium'
+                className={`flex flex-col items-center gap-1 py-1 px-2.5 rounded-xl transition cursor-pointer ${
+                  isActive ? 'text-[#FF7A3D] font-bold' : 'text-stone-400 hover:text-white font-medium'
                 }`}
               >
                 <Icon className={`w-5 h-5 ${isActive ? 'stroke-[2.5]' : ''}`} />

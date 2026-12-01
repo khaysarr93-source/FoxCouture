@@ -167,3 +167,105 @@ h1, h2, h3, h4, .font-display {
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(120, 113, 108, 0.45);
 }
+
+/* ============================================================
+   REFONTE PREMIUM — Fox Couture 2
+   ============================================================ */
+
+/* Fond crème avec halos chauds subtils */
+body {
+  background-image:
+    radial-gradient(900px 500px at 100% -10%, rgba(240, 90, 34, 0.07), transparent 60%),
+    radial-gradient(700px 400px at -10% 110%, rgba(229, 168, 85, 0.08), transparent 60%);
+  background-attachment: fixed;
+}
+
+::selection { background: rgba(240, 90, 34, 0.2); }
+
+/* Cartes : relief doux + survol "lift" */
+.card-fox, .fox-card {
+  background: var(--bg-card);
+  border: 1px solid rgba(231, 226, 217, 0.7);
+  border-radius: 1.5rem;
+  box-shadow: 0 1px 2px rgba(25, 23, 22, 0.03), 0 8px 24px -10px rgba(25, 23, 22, 0.08);
+  transition: transform 0.25s cubic-bezier(.2,.8,.2,1), box-shadow 0.25s ease, border-color 0.25s ease;
+}
+.card-fox:hover, .fox-card:hover {
+  box-shadow: 0 2px 4px rgba(25, 23, 22, 0.04), 0 18px 40px -14px rgba(25, 23, 22, 0.14);
+  border-color: rgba(240, 90, 34, 0.18);
+}
+
+/* Bouton principal : dégradé + halo lumineux */
+.btn-fox-primary {
+  background-image: linear-gradient(135deg, #FF7A3D 0%, #F05A22 55%, #E14A14 100%);
+  box-shadow: 0 6px 18px -4px rgba(240, 90, 34, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  letter-spacing: 0.005em;
+}
+.btn-fox-primary:hover {
+  background-image: linear-gradient(135deg, #FF8A52 0%, #F46A32 55%, #E85518 100%);
+  box-shadow: 0 10px 26px -6px rgba(240, 90, 34, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+
+/* Bouton fantôme */
+.btn-fox-ghost {
+  display: inline-flex; align-items: center; gap: 0.5rem;
+  padding: 0.55rem 1.1rem; border-radius: 0.875rem;
+  font-weight: 600; font-size: 0.8125rem; color: #3b3632;
+  background: rgba(255,255,255,0.7); border: 1px solid rgba(220,214,203,0.9);
+  backdrop-filter: blur(6px); cursor: pointer; transition: all 0.2s ease;
+}
+.btn-fox-ghost:hover { background: #fff; border-color: rgba(240,90,34,0.4); color: #F05A22; }
+
+/* Champs de formulaire élégants */
+input[type="text"], input[type="email"], input[type="password"], input[type="number"],
+input[type="tel"], input[type="date"], input[type="search"], select, textarea {
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+}
+input:focus, select:focus, textarea:focus {
+  outline: none;
+  border-color: #F05A22 !important;
+  box-shadow: 0 0 0 4px rgba(240, 90, 34, 0.12) !important;
+  background-color: #fff;
+}
+
+/* Verre dépoli (topbar, modales) */
+.glass {
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(16px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.6);
+}
+
+/* Chiffres alignés pour les montants */
+.tabular { font-variant-numeric: tabular-nums; }
+
+/* Texte dégradé de marque */
+.text-gradient-fox {
+  background-image: linear-gradient(135deg, #FF7A3D, #E14A14);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+
+/* Animations d'entrée */
+@keyframes fox-fade-up {
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes fox-pop {
+  from { opacity: 0; transform: scale(0.96); }
+  to   { opacity: 1; transform: scale(1); }
+}
+.animate-fox-in { animation: fox-fade-up 0.45s cubic-bezier(.2,.8,.2,1) both; }
+.animate-fox-pop { animation: fox-pop 0.25s cubic-bezier(.2,.8,.2,1) both; }
+
+/* Squelette de chargement */
+@keyframes fox-shimmer { to { background-position: -200% 0; } }
+.skeleton {
+  background: linear-gradient(90deg, #f1ece4 25%, #faf6ef 50%, #f1ece4 75%);
+  background-size: 200% 100%; animation: fox-shimmer 1.4s infinite; border-radius: 0.75rem;
+}
+
+/* Accessibilité : focus clavier visible */
+:focus-visible { outline: 2px solid #F05A22; outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}

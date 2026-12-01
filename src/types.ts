@@ -118,6 +118,11 @@ export interface Commande {
   }[];
   coutMainOeuvre?: number;
   stockDeduit?: boolean;
+  dateEssayage?: string;
+  priorite?: 'normale' | 'urgente';
+  tailleurId?: string;
+  notifierWhatsApp?: boolean;
+  modePaiementAcompte?: ModePaiement;
 }
 
 export interface Tissu {
@@ -240,6 +245,7 @@ export type StatutPaiementSaaS = 'reussi' | 'echoue' | 'en_attente';
 export interface SaasAdmin {
   nom: string;
   email: string;
+  telephone?: string;
   motDePasse: string;
 }
 

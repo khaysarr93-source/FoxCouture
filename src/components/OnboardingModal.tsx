@@ -98,7 +98,7 @@ export default function OnboardingModal({ isOpen, onClose }: OnboardingModalProp
         {/* Header */}
         <div className="bg-[#161412] text-white p-6 border-b border-stone-800 flex justify-between items-center">
           <div className="flex items-center gap-3.5">
-            <FoxLogo size={42} showText={false} />
+            <FoxLogo size="md" showText={false} />
             <div>
               <div className="flex items-center gap-2">
                 <span className="text-[11px] font-semibold tracking-wider text-[#F05A22]">Fox Couture</span>

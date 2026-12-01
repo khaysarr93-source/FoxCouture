@@ -30,6 +30,7 @@ import {
   Eye,
   EyeOff
 } from 'lucide-react';
+import LiveClock from './LiveClock';
 
 export default function PersonnelSection() {
   const { employes, addEmploye, updateEmploye, deleteEmploye } = useStore();
@@ -162,55 +163,63 @@ export default function PersonnelSection() {
   const accountsBlocked = employes.filter(e => e.email && e.accesActif === false).length;
 
   return (
-    <div className="space-y-6" id="personnel-roster-section">
-      {/* Header and main actions */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-6 rounded-3xl border border-stone-200/60 shadow-xs">
+    <div className="space-y-6 pb-10 animate-fox-in" id="personnel-roster-section">
+      {/* Editorial Header */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pt-1">
         <div>
-          <h2 className="text-xl font-extrabold text-[#191716] font-display flex items-center gap-2">
-            <Users className="h-5 w-5 text-[#F05A22]" /> Équipe & Gestion des Utilisateurs
-          </h2>
-          <p className="text-xs text-stone-500 font-medium mt-1">Supervisez votre personnel d'atelier et contrôlez leurs droits d'accès à la plateforme</p>
+          <LiveClock variant="inline" />
+          <h1 className="text-3xl sm:text-4xl font-extrabold text-[#191716] tracking-tight font-display">
+            Équipe
+          </h1>
         </div>
 
-        <div className="flex gap-2 w-full sm:w-auto">
-          <button
-            onClick={() => setIsModalOpen(true)}
-            className="btn-fox-primary text-xs"
-          >
-            <UserPlus className="h-4 w-4 stroke-[3]" /> Ajouter un Membre
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => setIsModalOpen(true)}
+          className="btn-fox-primary text-xs sm:text-sm font-bold self-start sm:self-auto"
+        >
+          <UserPlus className="h-4 w-4 stroke-[3]" />
+          <span>Ajouter un membre</span>
+        </button>
       </div>
 
       {/* Stats row */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
-        <div className="bg-white p-5 rounded-3xl border border-stone-200/60 shadow-xs flex items-center justify-between">
+        <div className="bg-gradient-to-br from-[#231f1c] to-[#161412] text-white p-5 rounded-3xl shadow-md flex items-center justify-between border border-white/10">
           <div>
-            <span className="text-[10px] uppercase font-bold text-stone-400 block tracking-wider">Effectif Total</span>
-            <span className="text-2xl font-extrabold font-display tracking-tight text-[#191716]">{totalStaff}</span>
+            <span className="text-[11px] font-semibold text-stone-400 block">Effectif total</span>
+            <span className="text-2xl sm:text-3xl font-extrabold font-display tracking-tight tabular mt-1 block">{totalStaff}</span>
           </div>
-          <Users className="h-7 w-7 text-stone-300" />
+          <span className="w-10 h-10 rounded-2xl bg-white/10 flex items-center justify-center text-[#F2B866]">
+            <Users className="h-5 w-5" />
+          </span>
         </div>
-        <div className="bg-white p-5 rounded-3xl border border-stone-200/60 shadow-xs flex items-center justify-between">
+        <div className="card-fox p-5 flex items-center justify-between">
           <div>
-            <span className="text-[10px] uppercase font-bold text-stone-400 block tracking-wider">Disponibles</span>
-            <span className="text-2xl font-extrabold font-display tracking-tight text-emerald-600">{activeStaff}</span>
+            <span className="text-[11px] font-semibold text-stone-500 block">Disponibles</span>
+            <span className="text-2xl sm:text-3xl font-extrabold font-display tracking-tight text-emerald-600 tabular mt-1 block">{activeStaff}</span>
           </div>
-          <Activity className="h-7 w-7 text-emerald-300" />
+          <span className="w-10 h-10 rounded-2xl bg-emerald-50 flex items-center justify-center text-emerald-600">
+            <Activity className="h-5 w-5" />
+          </span>
         </div>
-        <div className="bg-white p-5 rounded-3xl border border-stone-200/60 shadow-xs flex items-center justify-between">
+        <div className="card-fox p-5 flex items-center justify-between">
           <div>
-            <span className="text-[10px] uppercase font-bold text-stone-400 block tracking-wider">Comptes d'Accès</span>
-            <span className="text-2xl font-extrabold font-display tracking-tight text-indigo-600">{accountsCreated}</span>
+            <span className="text-[11px] font-semibold text-stone-500 block">Comptes d'accès</span>
+            <span className="text-2xl sm:text-3xl font-extrabold font-display tracking-tight text-indigo-600 tabular mt-1 block">{accountsCreated}</span>
           </div>
-          <Key className="h-7 w-7 text-indigo-300" />
+          <span className="w-10 h-10 rounded-2xl bg-indigo-50 flex items-center justify-center text-indigo-600">
+            <Key className="h-5 w-5" />
+          </span>
         </div>
-        <div className="bg-white p-5 rounded-3xl border border-stone-200/60 shadow-xs flex items-center justify-between">
+        <div className="card-fox p-5 flex items-center justify-between">
           <div>
-            <span className="text-[10px] uppercase font-bold text-stone-400 block tracking-wider">Accès Bloqués</span>
-            <span className="text-2xl font-extrabold font-display tracking-tight text-rose-600">{accountsBlocked}</span>
+            <span className="text-[11px] font-semibold text-stone-500 block">Accès bloqués</span>
+            <span className="text-2xl sm:text-3xl font-extrabold font-display tracking-tight text-rose-600 tabular mt-1 block">{accountsBlocked}</span>
           </div>
-          <ShieldAlert className="h-7 w-7 text-rose-300" />
+          <span className="w-10 h-10 rounded-2xl bg-rose-50 flex items-center justify-center text-rose-600">
+            <ShieldAlert className="h-5 w-5" />
+          </span>
         </div>
       </div>
 

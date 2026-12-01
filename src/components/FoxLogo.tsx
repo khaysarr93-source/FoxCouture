@@ -4,9 +4,10 @@ interface FoxLogoProps {
   size?: 'sm' | 'md' | 'lg';
   showText?: boolean;
   lightText?: boolean;
+  className?: string;
 }
 
-export default function FoxLogo({ size = 'md', showText = true, lightText = true }: FoxLogoProps) {
+export default function FoxLogo({ size = 'md', showText = true, lightText = true, className = '' }: FoxLogoProps) {
   const iconSizes = {
     sm: 'w-8 h-8 rounded-xl',
     md: 'w-10 h-10 rounded-2xl',
@@ -20,7 +21,7 @@ export default function FoxLogo({ size = 'md', showText = true, lightText = true
   };
 
   return (
-    <div className="flex items-center gap-3 select-none">
+    <div className={`flex items-center gap-3 select-none ${className}`}>
       {/* Fox Icon Badge */}
       <div 
         className={`${iconSizes[size]} bg-[#F05A22] flex items-center justify-center p-2 shadow-sm flex-shrink-0 transition-transform duration-200 hover:scale-105`}

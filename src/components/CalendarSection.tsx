@@ -9,43 +9,53 @@ import { RendezVous, TypeRendezVous, StatutRendezVous } from '../types';
 import { 
   Calendar, 
   Clock, 
-  User, 
-  Scissors, 
   Plus, 
   CheckCircle, 
   XCircle, 
   Trash2, 
   ChevronLeft, 
   ChevronRight, 
-  Sparkles,
-  Info
+  Info,
+  MessageCircle,
+  Scissors
 } from 'lucide-react';
+import LiveClock from './LiveClock';
+import { buildWhatsAppLink } from '../lib/whatsapp';
+
+function formatLocalDateString(year: number, monthIndex: number, day: number): string {
+  return `${year}-${String(monthIndex + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
 
 export default function CalendarSection() {
   const { 
     rendezVous, 
     clients, 
     commandes, 
+    settings,
     addRendezVous, 
     updateRendezVous, 
     deleteRendezVous 
   } = useStore();
 
-  const [currentDate, setCurrentDate] = useState(new Date(2026, 6, 5)); // July 5, 2026 (matching our workspace date)
-  const [selectedDay, setSelectedDay] = useState<number | null>(6); // Default July 6 (has a fitting!)
+  const [currentDate, setCurrentDate] = useState(() => new Date());
+  const [selectedDay, setSelectedDay] = useState<number | null>(() => new Date().getDate());
   const [activeMobileView, setActiveMobileView] = useState<'calendar' | 'details'>('calendar');
   
   // Appointment Form Modal States
   const [isRdvModalOpen, setIsRdvModalOpen] = useState(false);
   const [clientId, setClientId] = useState('');
   const [commandeId, setCommandeId] = useState('');
-  const [rdvDate, setRdvDate] = useState('2026-07-06');
+  const [rdvDate, setRdvDate] = useState(() => {
+    const now = new Date();
+    return formatLocalDateString(now.getFullYear(), now.getMonth(), now.getDate());
+  });
   const [rdvHeure, setRdvHeure] = useState('10:30');
   const [rdvType, setRdvType] = useState<TypeRendezVous>('essayage');
   const [rdvNotes, setRdvNotes] = useState('');
 
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth();
+  const realToday = new Date();
 
   // Calendar Grid helper
   const daysInMonth = new Date(year, month + 1, 0).getDate();
@@ -70,8 +80,23 @@ export default function CalendarSection() {
   };
 
   const getAppointmentsForDay = (day: number) => {
-    const formattedDate = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    const formattedDate = formatLocalDateString(year, month, day);
     return rendezVous.filter(r => r.date === formattedDate);
+  };
+
+  const getOrderEventsForDay = (day: number) => {
+    const formattedDate = formatLocalDateString(year, month, day);
+    const events: { order: (typeof commandes)[number]; kind: 'livraison' | 'essayage' }[] = [];
+    commandes.forEach((cmd) => {
+      if (cmd.statut === 'annule' || cmd.statut === 'livre') return;
+      if (cmd.dateEssayage === formattedDate) {
+        events.push({ order: cmd, kind: 'essayage' });
+      }
+      if (cmd.delaiLivraison === formattedDate) {
+        events.push({ order: cmd, kind: 'livraison' });
+      }
+    });
+    return events;
   };
 
   // Build grid arrays
@@ -79,11 +104,19 @@ export default function CalendarSection() {
   const days = Array.from({ length: daysInMonth }, (_, i) => i + 1);
   const gridCells = [...blanks, ...days];
 
-  const selectedDayDateString = selectedDay 
-    ? `${year}-${String(month + 1).padStart(2, '0')}-${String(selectedDay).padStart(2, '0')}`
-    : '';
-
   const selectedDayAppointments = selectedDay ? getAppointmentsForDay(selectedDay) : [];
+  const selectedDayOrderEvents = selectedDay ? getOrderEventsForDay(selectedDay) : [];
+
+  const openNewRdvModal = () => {
+    const targetDay = selectedDay || realToday.getDate();
+    setRdvDate(formatLocalDateString(year, month, targetDay));
+    setClientId(clients[0]?.id || '');
+    setCommandeId('');
+    setRdvHeure('10:30');
+    setRdvType('essayage');
+    setRdvNotes('');
+    setIsRdvModalOpen(true);
+  };
 
   const handleCreateRdv = (e: React.FormEvent) => {
     e.preventDefault();
@@ -111,7 +144,26 @@ export default function CalendarSection() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 pb-10 animate-fox-in">
+      {/* Editorial Header */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pt-1">
+        <div>
+          <LiveClock variant="inline" />
+          <h1 className="text-3xl sm:text-4xl font-extrabold text-[#191716] tracking-tight font-display">
+            Agenda
+          </h1>
+        </div>
+
+        <button
+          type="button"
+          onClick={openNewRdvModal}
+          className="btn-fox-primary text-xs sm:text-sm font-bold self-start sm:self-auto"
+        >
+          <Plus className="w-4 h-4 stroke-[3]" />
+          <span>Nouveau rendez-vous</span>
+        </button>
+      </div>
+
       {/* Mobile view tabs selector */}
       <div className="flex lg:hidden bg-white p-1 rounded-2xl border border-stone-200/60 shadow-xs">
         <button
@@ -134,7 +186,7 @@ export default function CalendarSection() {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 lg:gap-8" id="rendezvous-calendar-section">
         {/* Column 1 & 2: Monthly Calendar Grid */}
-        <div className={`lg:col-span-2 bg-white rounded-3xl p-6 sm:p-7 border border-stone-200/60 shadow-xs flex flex-col h-[700px] justify-between ${
+        <div className={`lg:col-span-2 card-fox p-6 sm:p-7 flex flex-col min-h-[640px] justify-between ${
           activeMobileView === 'calendar' ? 'flex' : 'hidden lg:flex'
         }`}>
         <div className="space-y-6">
@@ -148,7 +200,7 @@ export default function CalendarSection() {
                 <h2 className="text-xl font-extrabold text-[#191716] tracking-tight font-display">
                   {monthNames[month]} {year}
                 </h2>
-                <p className="text-xs text-stone-500 font-medium mt-0.5">Planification des essayages et des livraisons de l'atelier</p>
+                <p className="text-xs text-stone-500 font-medium mt-0.5">Essayages, mesures et livraisons de l'atelier</p>
               </div>
             </div>
 
@@ -160,7 +212,11 @@ export default function CalendarSection() {
                 <ChevronLeft className="h-4 w-4" />
               </button>
               <button 
-                onClick={() => setCurrentDate(new Date(2026, 6, 5))}
+                onClick={() => {
+                  const now = new Date();
+                  setCurrentDate(now);
+                  setSelectedDay(now.getDate());
+                }}
                 className="px-3 py-2 border border-stone-200/80 text-xs font-bold rounded-xl hover:bg-stone-50 text-stone-700 transition cursor-pointer"
               >
                 Aujourd'hui
@@ -193,10 +249,10 @@ export default function CalendarSection() {
               }
 
               const dayAppts = getAppointmentsForDay(day);
+              const dayOrderEvents = getOrderEventsForDay(day);
+              const totalDots = dayAppts.length + dayOrderEvents.length;
               const isSelected = selectedDay === day;
-              
-              // Highlight today (July 5, 2026)
-              const isToday = day === 5 && month === 6 && year === 2026;
+              const isToday = day === realToday.getDate() && month === realToday.getMonth() && year === realToday.getFullYear();
 
               return (
                 <button
@@ -207,20 +263,20 @@ export default function CalendarSection() {
                   }}
                   className={`h-16 rounded-2xl border flex flex-col justify-between p-2 relative group transition cursor-pointer ${
                     isSelected ? 'bg-orange-50 border-[#F05A22] text-stone-900 shadow-xs ring-2 ring-[#F05A22]/20' :
-                    isToday ? 'bg-stone-900 border-stone-900 text-white' :
+                    isToday ? 'bg-[#191716] border-[#191716] text-white' :
                     'bg-white border-stone-200/80 hover:border-stone-300 hover:bg-stone-50'
                   }`}
                 >
-                  <span className={`text-xs font-bold font-mono ${
-                    isSelected ? 'text-[#F05A22]' : isToday ? 'text-[#F05A22]' : 'text-stone-700'
+                  <span className={`text-xs font-bold tabular ${
+                    isSelected ? 'text-[#F05A22]' : isToday ? 'text-[#FF7A3D]' : 'text-stone-700'
                   }`}>
                     {day}
                   </span>
                   
-                  {/* Miniature appointment tags indicator */}
-                  {dayAppts.length > 0 && (
-                    <div className="flex gap-1 overflow-hidden w-full mt-1">
-                      {dayAppts.slice(0, 3).map(apt => (
+                  {/* Miniature appointment & order deadline tags indicator */}
+                  {totalDots > 0 && (
+                    <div className="flex gap-1 overflow-hidden w-full mt-1 items-center">
+                      {dayAppts.slice(0, 2).map(apt => (
                         <span 
                           key={apt.id} 
                           className={`w-2 h-2 rounded-full inline-block ${
@@ -231,8 +287,17 @@ export default function CalendarSection() {
                           title={`${apt.type} : ${apt.heure}`}
                         ></span>
                       ))}
-                      {dayAppts.length > 3 && (
-                        <span className="text-[9px] font-bold text-stone-700 leading-none">+{dayAppts.length - 3}</span>
+                      {dayOrderEvents.slice(0, 2).map((ev, i) => (
+                        <span
+                          key={`${ev.order.id}-${ev.kind}-${i}`}
+                          className={`w-2 h-2 rounded-full inline-block ${
+                            ev.kind === 'essayage' ? 'bg-[#F05A22]' : 'bg-emerald-600'
+                          }`}
+                          title={`${ev.kind === 'essayage' ? 'Essayage prévu' : 'Livraison'} : ${ev.order.reference}`}
+                        />
+                      ))}
+                      {totalDots > 4 && (
+                        <span className="text-[9px] font-bold text-stone-500 leading-none">+{totalDots - 4}</span>
                       )}
                     </div>
                   )}
@@ -259,8 +324,8 @@ export default function CalendarSection() {
         </div>
       </div>
 
-      {/* Column 3: Day Appointments details & Add Action */}
-      <div className={`lg:col-span-1 bg-white rounded-3xl p-6 border border-stone-200/60 shadow-xs flex flex-col h-[700px] justify-between ${
+      {/* Column 3: Day Appointments details & Order Deadlines */}
+      <div className={`lg:col-span-1 card-fox p-6 flex flex-col min-h-[640px] justify-between ${
         activeMobileView === 'details' ? 'flex' : 'hidden lg:flex'
       }`}>
         <div className="space-y-5 flex-1 overflow-y-auto">
@@ -276,29 +341,18 @@ export default function CalendarSection() {
           {/* Day Title */}
           <div className="flex justify-between items-center pb-3 border-b border-stone-100">
             <div>
-              <h3 className="text-sm font-bold text-stone-900">
+              <h3 className="text-sm font-extrabold text-[#191716] font-display">
                 {selectedDay 
-                  ? `Le ${String(selectedDay).padStart(2, '0')} / ${String(month + 1).padStart(2, '0')}` 
+                  ? `Le ${String(selectedDay).padStart(2, '0')} / ${String(month + 1).padStart(2, '0')} / ${year}` 
                   : 'Sélectionnez un jour'}
               </h3>
               <p className="text-xs text-stone-500 mt-0.5">
-                {selectedDayAppointments.length} rendez-vous programmé(s)
+                {selectedDayAppointments.length} rendez-vous · {selectedDayOrderEvents.length} échéance(s)
               </p>
             </div>
             
             <button 
-              onClick={() => {
-                if(selectedDay) {
-                  const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(selectedDay).padStart(2, '0')}`;
-                  setRdvDate(dateStr);
-                }
-                setClientId(clients[0]?.id || '');
-                setCommandeId('');
-                setRdvHeure('10:30');
-                setRdvType('essayage');
-                setRdvNotes('');
-                setIsRdvModalOpen(true);
-              }}
+              onClick={openNewRdvModal}
               className="p-2 bg-[#F05A22] text-white rounded-xl hover:bg-[#d94e1b] transition shadow-xs cursor-pointer"
               title="Planifier un rendez-vous"
             >
@@ -312,16 +366,22 @@ export default function CalendarSection() {
               {selectedDayAppointments.map(appt => {
                 const client = clients.find(c => c.id === appt.clientId);
                 const order = appt.commandeId ? commandes.find(c => c.id === appt.commandeId) : null;
+                const waText = (settings.templateSmsRdv || 'Bonjour {client}, rappel pour votre {type} le {date} à {heure} chez {atelier}.')
+                  .replace('{client}', client ? `${client.prenom} ${client.nom}` : 'Client')
+                  .replace('{type}', appt.type)
+                  .replace('{date}', appt.date)
+                  .replace('{heure}', appt.heure)
+                  .replace('{atelier}', settings.raisonSociale || 'Fox Couture');
                 
                 return (
                   <div key={appt.id} className="p-4 rounded-2xl border border-stone-200/80 bg-[#FBF8F3] space-y-3">
                     <div className="flex justify-between items-start">
                       <div className="flex items-center gap-1.5">
                         <Clock className="h-3.5 w-3.5 text-[#F05A22]" />
-                        <span className="text-xs font-bold font-mono text-stone-900">{appt.heure}</span>
+                        <span className="text-xs font-bold tabular text-stone-900">{appt.heure}</span>
                       </div>
                       
-                      <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full capitalize ${
+                      <span className={`text-[10px] font-semibold px-2.5 py-0.5 rounded-full capitalize ${
                         appt.type === 'essayage' ? 'bg-indigo-50 text-indigo-700 border border-indigo-200/60' :
                         appt.type === 'mesure' ? 'bg-amber-50 text-amber-700 border border-amber-200/60' :
                         'bg-emerald-50 text-emerald-700 border border-emerald-200/60'
@@ -352,7 +412,7 @@ export default function CalendarSection() {
 
                     {/* Change Status & Actions of appointment */}
                     <div className="pt-2.5 border-t border-stone-200/60 flex items-center justify-between gap-2">
-                      <div className="flex gap-1.5">
+                      <div className="flex gap-1.5 flex-wrap">
                         {appt.statut === 'planifie' ? (
                           <>
                             <button
@@ -377,25 +437,74 @@ export default function CalendarSection() {
                         )}
                       </div>
 
-                      <button
-                        onClick={() => {
-                          if (window.confirm('Supprimer ce rendez-vous de l\'agenda ?')) deleteRendezVous(appt.id);
-                        }}
-                        className="p-1.5 text-stone-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer"
-                        title="Supprimer définitivement"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
+                      <div className="flex items-center gap-1">
+                        {client?.telephone && (
+                          <a
+                            href={buildWhatsAppLink(client.telephone, waText)}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="p-1.5 text-[#25D366] hover:bg-emerald-50 rounded-lg transition"
+                            title="Rappel WhatsApp"
+                          >
+                            <MessageCircle className="h-3.5 w-3.5" />
+                          </a>
+                        )}
+                        <button
+                          onClick={() => {
+                            if (window.confirm('Supprimer ce rendez-vous de l\'agenda ?')) deleteRendezVous(appt.id);
+                          }}
+                          className="p-1.5 text-stone-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer"
+                          title="Supprimer définitivement"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
                     </div>
                   </div>
                 );
               })}
             </div>
           ) : (
-            <div className="text-center py-12 text-stone-400 border border-dashed border-stone-200/80 rounded-2xl bg-white">
-              <Calendar className="h-9 w-9 mx-auto mb-2 opacity-50 text-stone-300" />
+            <div className="text-center py-8 text-stone-400 border border-dashed border-stone-200/80 rounded-2xl bg-white">
+              <Calendar className="h-8 w-8 mx-auto mb-2 opacity-50 text-stone-300" />
               <p className="text-xs font-semibold text-stone-500">Aucun rendez-vous</p>
-              <p className="text-[11px] text-stone-400 mt-0.5">Planifiez-en un avec le bouton "+" ci-dessus.</p>
+              <p className="text-[11px] text-stone-400 mt-0.5">Planifiez-en un avec « + Nouveau rendez-vous ».</p>
+            </div>
+          )}
+
+          {/* Échéances commandes du jour (Essayages & Livraisons) */}
+          {selectedDay && selectedDayOrderEvents.length > 0 && (
+            <div className="space-y-2.5 pt-2 border-t border-stone-100">
+              <span className="text-[11px] font-extrabold uppercase tracking-wider text-stone-500 flex items-center gap-1.5">
+                <Scissors className="w-3.5 h-3.5 text-[#F05A22]" /> Échéances commandes du jour
+              </span>
+              {selectedDayOrderEvents.map((ev, i) => {
+                const cl = clients.find((c) => c.id === ev.order.clientId);
+                return (
+                  <div
+                    key={`${ev.order.id}-${ev.kind}-${i}`}
+                    className="p-3 rounded-2xl bg-[#FAF6F0] border border-stone-200/70 flex items-center justify-between gap-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <span className="font-bold text-[#191716] block truncate">
+                        {cl ? `${cl.prenom} ${cl.nom}` : 'Client'}
+                      </span>
+                      <span className="text-[11px] text-stone-500 block truncate">
+                        {ev.order.reference} · {ev.order.modeleNom}
+                      </span>
+                    </div>
+                    <span
+                      className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+                        ev.kind === 'essayage'
+                          ? 'bg-[#FCECE4] text-[#C84B18]'
+                          : 'bg-emerald-100 text-emerald-800'
+                      }`}
+                    >
+                      {ev.kind === 'essayage' ? 'Essayage' : 'Livraison'}
+                    </span>
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>

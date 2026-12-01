@@ -23,10 +23,13 @@ import {
   Cloud,
   ExternalLink,
   CheckCircle2,
-  RefreshCw
+  RefreshCw,
+  Copy,
+  Rocket,
+  AlertTriangle
 } from 'lucide-react';
 import { isSupabaseConfigured } from '../lib/supabase';
-import { testSupabaseConnection } from '../lib/sync';
+import { FOX_SUPABASE_SETUP_SQL, testSupabaseConnection } from '../lib/sync';
 
 
 export default function SettingsSection() {
@@ -35,7 +38,12 @@ export default function SettingsSection() {
     updateSettings, 
     exportDatabase, 
     importDatabase, 
-    resetDatabase 
+    resetDatabase,
+    syncState,
+    lastSyncAt,
+    isProductionMode,
+    syncNowToSupabase,
+    startRealCompanyMode
   } = useStore();
 
   const [formState, setFormState] = useState<AppSettings>({ ...settings });
@@ -48,12 +56,25 @@ export default function SettingsSection() {
   // Workflow step creation state
   const [newWorkflowStep, setNewWorkflowStep] = useState('');
 
-  // Supabase test state
+  // Supabase test & Real Company production setup state
   const [supabaseStatus, setSupabaseStatus] = useState<{ testing: boolean; message: string | null; success: boolean | null }>({
     testing: false,
     message: null,
     success: null
   });
+  const [sqlCopied, setSqlCopied] = useState(false);
+  const [manualSyncMsg, setManualSyncMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [syncingNow, setSyncingNow] = useState(false);
+
+  const [realCompanyName, setRealCompanyName] = useState(settings.raisonSociale || '');
+  const [realManagerName, setRealManagerName] = useState('');
+  const [realPhone, setRealPhone] = useState(settings.telephone || '');
+  const [realEmail, setRealEmail] = useState(settings.emailAtelier || '');
+  const [realAddress, setRealAddress] = useState(settings.adresse || '');
+  const [realNinea, setRealNinea] = useState(settings.ninea || '');
+  const [realDevise, setRealDevise] = useState(settings.devise || 'FCFA');
+  const [creatingRealCompany, setCreatingRealCompany] = useState(false);
+  const [realCompanyResult, setRealCompanyResult] = useState<{ ok: boolean; text: string } | null>(null);
 
   const handleTestSupabaseConn = async () => {
     setSupabaseStatus({ testing: true, message: null, success: null });
@@ -62,7 +83,7 @@ export default function SettingsSection() {
       setSupabaseStatus({
         testing: false,
         message: res.message,
-        success: res.connected
+        success: res.connected && res.tablesReady
       });
     } catch (e: any) {
       setSupabaseStatus({
@@ -71,6 +92,61 @@ export default function SettingsSection() {
         success: false
       });
     }
+  };
+
+  const handleCopySql = async () => {
+    try {
+      await navigator.clipboard.writeText(FOX_SUPABASE_SETUP_SQL);
+      setSqlCopied(true);
+      setTimeout(() => setSqlCopied(false), 3000);
+    } catch {
+      alert('Impossible de copier automatiquement. Ouvrez le fichier supabase/setup_production.sql dans votre projet.');
+    }
+  };
+
+  const handleManualSync = async () => {
+    setSyncingNow(true);
+    setManualSyncMsg(null);
+    const res = await syncNowToSupabase();
+    setManualSyncMsg({ ok: res.ok, text: res.message });
+    setSyncingNow(false);
+  };
+
+  const handleStartRealCompany = async () => {
+    if (!realCompanyName.trim() || !realManagerName.trim()) {
+      setRealCompanyResult({
+        ok: false,
+        text: "Veuillez indiquer au moins le nom de l'entreprise et le nom du gérant.",
+      });
+      return;
+    }
+    const confirmed = window.confirm(
+      `Passer en mode entreprise réelle pour « ${realCompanyName.trim()} » ? Les fausses données de démonstration seront vidées afin que vous puissiez saisir vos vrais clients, mesures et commandes.`
+    );
+    if (!confirmed) return;
+
+    setCreatingRealCompany(true);
+    setRealCompanyResult(null);
+    const res = await startRealCompanyMode({
+      raisonSociale: realCompanyName,
+      gerantNom: realManagerName,
+      telephone: realPhone,
+      adresse: realAddress,
+      email: realEmail,
+      ninea: realNinea,
+      devise: realDevise,
+    });
+    setCreatingRealCompany(false);
+    setRealCompanyResult({ ok: res.ok, text: res.message });
+    setFormState(prev => ({
+      ...prev,
+      raisonSociale: realCompanyName.trim(),
+      telephone: realPhone.trim(),
+      adresse: realAddress.trim(),
+      emailAtelier: realEmail.trim(),
+      ninea: realNinea.trim(),
+      devise: realDevise.trim() || 'FCFA',
+    }));
   };
 
 
@@ -802,21 +878,29 @@ export default function SettingsSection() {
 
                 {/* SUPABASE CLOUD CARD */}
                 <div className="p-5 border border-emerald-200/80 bg-emerald-50/40 rounded-2xl space-y-4">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                     <div className="flex items-center gap-3">
                       <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
                         <Cloud className="w-5 h-5" />
                       </div>
                       <div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <h4 className="text-xs font-bold text-stone-900">Supabase Cloud</h4>
-                          {isSupabaseConfigured ? (
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200">
-                              Configuré & Actif
-                            </span>
-                          ) : (
+                          {!isSupabaseConfigured ? (
                             <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-stone-100 text-stone-600 border border-stone-200">
                               Mode Local
+                            </span>
+                          ) : syncState === 'needs_sql' ? (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-800 border border-amber-200">
+                              Tables SQL à créer
+                            </span>
+                          ) : syncState === 'error' ? (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-100 text-rose-800 border border-rose-200">
+                              Erreur de synchro
+                            </span>
+                          ) : (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                              Synchronisé {lastSyncAt ? `· ${lastSyncAt}` : ''}
                             </span>
                           )}
                         </div>
@@ -826,36 +910,209 @@ export default function SettingsSection() {
                       </div>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={handleTestSupabaseConn}
-                      disabled={supabaseStatus.testing}
-                      className="px-4 py-2 bg-emerald-700 text-white rounded-xl text-xs font-semibold hover:bg-emerald-800 transition flex items-center justify-center gap-2 cursor-pointer shadow-xs disabled:opacity-50"
-                    >
-                      {supabaseStatus.testing ? (
-                        <>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={handleTestSupabaseConn}
+                        disabled={supabaseStatus.testing}
+                        className="px-3.5 py-2 bg-white border border-stone-200 text-stone-800 rounded-xl text-xs font-semibold hover:bg-stone-50 transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      >
+                        {supabaseStatus.testing ? (
                           <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                          <span>Test en cours...</span>
-                        </>
-                      ) : (
-                        <>
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                          <span>Tester la connexion</span>
-                        </>
-                      )}
-                    </button>
+                        ) : (
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                        )}
+                        <span>Tester la connexion</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleManualSync}
+                        disabled={syncingNow || !isSupabaseConfigured}
+                        className="px-3.5 py-2 bg-emerald-700 text-white rounded-xl text-xs font-semibold hover:bg-emerald-800 transition flex items-center gap-1.5 cursor-pointer shadow-xs disabled:opacity-50"
+                      >
+                        <RefreshCw className={`w-3.5 h-3.5 ${syncingNow ? 'animate-spin' : ''}`} />
+                        <span>{syncingNow ? 'Envoi...' : 'Synchroniser maintenant'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleCopySql}
+                        className="px-3.5 py-2 bg-[#191716] text-white rounded-xl text-xs font-semibold hover:bg-[#F05A22] transition flex items-center gap-1.5 cursor-pointer"
+                      >
+                        {sqlCopied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                        <span>{sqlCopied ? 'SQL copié ✓' : 'Copier le script SQL'}</span>
+                      </button>
+
+                      <a
+                        href="https://supabase.com/dashboard/project/ttctagiehgusgoksctxv/sql/new"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-3.5 py-2 bg-white border border-emerald-300 text-emerald-800 rounded-xl text-xs font-semibold hover:bg-emerald-100/70 transition flex items-center gap-1.5"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        <span>Ouvrir SQL Editor</span>
+                      </a>
+                    </div>
                   </div>
+
+                  {syncState === 'needs_sql' && (
+                    <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 space-y-1.5">
+                      <p className="font-bold flex items-center gap-1.5">
+                        <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                        Dernière étape pour voir vos données dans Supabase :
+                      </p>
+                      <ol className="list-decimal list-inside space-y-1 text-amber-900">
+                        <li>Cliquez sur <strong>« Copier le script SQL »</strong> ci-dessus.</li>
+                        <li>Cliquez sur <strong>« Ouvrir SQL Editor »</strong>, collez le script puis cliquez sur <strong>RUN</strong>.</li>
+                        <li>Revenez ici et cliquez sur <strong>« Synchroniser maintenant »</strong> (ou créez votre entreprise réelle ci-dessous).</li>
+                      </ol>
+                    </div>
+                  )}
 
                   {supabaseStatus.message && (
                     <div className={`p-3 rounded-xl text-xs flex items-center gap-2 ${
                       supabaseStatus.success
                         ? 'bg-emerald-100/90 text-emerald-800 border border-emerald-200'
-                        : 'bg-rose-100 text-rose-800 border border-rose-200'
+                        : 'bg-amber-100 text-amber-900 border border-amber-200'
                     }`}>
                       <CheckCircle2 className="w-4 h-4 shrink-0" />
                       <span>{supabaseStatus.message}</span>
                     </div>
                   )}
+
+                  {manualSyncMsg && (
+                    <div className={`p-3 rounded-xl text-xs flex items-center gap-2 ${
+                      manualSyncMsg.ok
+                        ? 'bg-emerald-100/90 text-emerald-800 border border-emerald-200'
+                        : 'bg-rose-100 text-rose-800 border border-rose-200'
+                    }`}>
+                      <CheckCircle2 className="w-4 h-4 shrink-0" />
+                      <span>{manualSyncMsg.text}</span>
+                    </div>
+                  )}
+                </div>
+
+                {/* MON ENTREPRISE RÉELLE (MODE PRODUCTION) */}
+                <div className="p-5 border border-[#F05A22]/30 bg-[#FFF8F4] rounded-2xl space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-xl bg-[#F05A22] text-white flex items-center justify-center shrink-0">
+                        <Rocket className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <h4 className="text-sm font-extrabold text-[#191716]">Mon entreprise réelle (Mode Production)</h4>
+                          {isProductionMode && (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                              Actif
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-stone-600 mt-0.5">
+                          Remplacez les données de démonstration par les vraies informations de votre atelier et enregistrez-les directement dans Supabase.
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    <div>
+                      <label className="text-[11px] font-semibold text-stone-600 block mb-1">Nom de l'entreprise *</label>
+                      <input
+                        type="text"
+                        value={realCompanyName}
+                        onChange={(e) => setRealCompanyName(e.target.value)}
+                        placeholder="Ex: Maison Elegance Dakar"
+                        className="w-full bg-white border border-stone-200 rounded-xl px-3 py-2 text-xs font-semibold"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[11px] font-semibold text-stone-600 block mb-1">Nom du gérant / responsable *</label>
+                      <input
+                        type="text"
+                        value={realManagerName}
+                        onChange={(e) => setRealManagerName(e.target.value)}
+                        placeholder="Ex: Moussa Sarr"
+                        className="w-full bg-white border border-stone-200 rounded-xl px-3 py-2 text-xs font-semibold"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[11px] font-semibold text-stone-600 block mb-1">Téléphone</label>
+                      <input
+                        type="tel"
+                        value={realPhone}
+                        onChange={(e) => setRealPhone(e.target.value)}
+                        placeholder="+221 77 000 00 00"
+                        className="w-full bg-white border border-stone-200 rounded-xl px-3 py-2 text-xs font-semibold"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[11px] font-semibold text-stone-600 block mb-1">Email</label>
+                      <input
+                        type="email"
+                        value={realEmail}
+                        onChange={(e) => setRealEmail(e.target.value)}
+                        placeholder="contact@monatelier.sn"
+                        className="w-full bg-white border border-stone-200 rounded-xl px-3 py-2 text-xs font-semibold"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[11px] font-semibold text-stone-600 block mb-1">Adresse</label>
+                      <input
+                        type="text"
+                        value={realAddress}
+                        onChange={(e) => setRealAddress(e.target.value)}
+                        placeholder="Quartier, Ville"
+                        className="w-full bg-white border border-stone-200 rounded-xl px-3 py-2 text-xs font-semibold"
+                      />
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="text-[11px] font-semibold text-stone-600 block mb-1">NINEA / RCCM</label>
+                        <input
+                          type="text"
+                          value={realNinea}
+                          onChange={(e) => setRealNinea(e.target.value)}
+                          placeholder="Optionnel"
+                          className="w-full bg-white border border-stone-200 rounded-xl px-3 py-2 text-xs font-semibold"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[11px] font-semibold text-stone-600 block mb-1">Devise</label>
+                        <input
+                          type="text"
+                          value={realDevise}
+                          onChange={(e) => setRealDevise(e.target.value)}
+                          placeholder="FCFA"
+                          className="w-full bg-white border border-stone-200 rounded-xl px-3 py-2 text-xs font-semibold"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {realCompanyResult && (
+                    <div className={`p-3 rounded-xl text-xs flex items-center gap-2 ${
+                      realCompanyResult.ok
+                        ? 'bg-emerald-100/90 text-emerald-800 border border-emerald-200'
+                        : 'bg-rose-100 text-rose-800 border border-rose-200'
+                    }`}>
+                      <CheckCircle2 className="w-4 h-4 shrink-0" />
+                      <span>{realCompanyResult.text}</span>
+                    </div>
+                  )}
+
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={handleStartRealCompany}
+                      disabled={creatingRealCompany}
+                      className="btn-fox-primary !py-2.5 !px-5 text-xs font-bold disabled:opacity-60"
+                    >
+                      <Rocket className="w-3.5 h-3.5" />
+                      <span>{creatingRealCompany ? 'Initialisation...' : 'Créer mon entreprise réelle (vider la démo)'}</span>
+                    </button>
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">

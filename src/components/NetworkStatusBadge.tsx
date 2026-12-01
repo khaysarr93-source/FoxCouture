@@ -1,97 +1,105 @@
 import React, { useState, useEffect } from 'react';
-import { Wifi, WifiOff, Cloud, RefreshCw, CheckCircle2 } from 'lucide-react';
+import { Wifi, WifiOff, RefreshCw, AlertTriangle } from 'lucide-react';
 import { isSupabaseConfigured } from '../lib/supabase';
-import { testSupabaseConnection } from '../lib/sync';
+import { useStore } from '../store';
 
 export const NetworkStatusBadge: React.FC = () => {
+  const { syncState, lastSyncAt, lastSyncError, syncNowToSupabase } = useStore();
   const [isOnline, setIsOnline] = useState<boolean>(
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
-  const [isSyncing, setIsSyncing] = useState<boolean>(false);
-  const [syncStatus, setSyncStatus] = useState<string>('');
+  const [manualSpin, setManualSpin] = useState(false);
 
   useEffect(() => {
     const handleOnline = () => {
       setIsOnline(true);
-      triggerSync();
+      if (isSupabaseConfigured) {
+        syncNowToSupabase();
+      }
     };
-
-    const handleOffline = () => {
-      setIsOnline(false);
-    };
+    const handleOffline = () => setIsOnline(false);
 
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
-
-    // Initial test if Supabase is configured
-    if (isSupabaseConfigured) {
-      testSupabaseConnection().then(res => {
-        setSyncStatus(res.connected ? 'Connecté' : 'Hors-ligne');
-      });
-    }
-
     return () => {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
     };
-  }, []);
+  }, [syncNowToSupabase]);
 
-  const triggerSync = async () => {
-    setIsSyncing(true);
-    try {
-      const res = await testSupabaseConnection();
-      setSyncStatus(res.connected ? 'Connecté' : 'Erreur');
-    } catch {
-      setSyncStatus('Erreur');
-    } finally {
-      setTimeout(() => {
-        setIsSyncing(false);
-      }, 800);
-    }
+  const handleSyncClick = async () => {
+    if (!isSupabaseConfigured) return;
+    setManualSpin(true);
+    await syncNowToSupabase();
+    setTimeout(() => setManualSpin(false), 500);
   };
 
+  if (!isOnline) {
+    return (
+      <div
+        title="Pas de connexion internet. Vos modifications restent enregistrées en local."
+        className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-full border border-amber-300 bg-amber-50 text-amber-800"
+      >
+        <WifiOff className="h-3.5 w-3.5 text-amber-600" />
+        <span className="hidden sm:inline">Hors-Ligne</span>
+      </div>
+    );
+  }
+
+  const isSyncing = manualSpin || syncState === 'syncing';
+  const isNeedsSql = isSupabaseConfigured && syncState === 'needs_sql';
+  const isError = isSupabaseConfigured && syncState === 'error';
+
+  const pillClasses = !isSupabaseConfigured
+    ? 'bg-stone-100 border-stone-200 text-stone-600 hover:bg-stone-200'
+    : isNeedsSql
+      ? 'bg-amber-50 border-amber-300 text-amber-900 hover:bg-amber-100'
+      : isError
+        ? 'bg-rose-50 border-rose-200 text-rose-800 hover:bg-rose-100'
+        : 'bg-emerald-50/85 border-emerald-200 text-emerald-800 hover:bg-emerald-100/80';
+
+  const titleText = !isSupabaseConfigured
+    ? 'Mode Local / Démo'
+    : isNeedsSql
+      ? 'Tables SQL fox_* manquantes : allez dans Paramètres → Données & Backups pour copier et exécuter le script SQL.'
+      : isError
+        ? `Erreur de synchronisation : ${lastSyncError || 'inconnue'}`
+        : `Supabase Synchronisé${lastSyncAt ? ` (${lastSyncAt})` : ''}. Cliquez pour forcer une synchronisation.`;
+
+  const labelText = isSyncing
+    ? 'Sync...'
+    : !isSupabaseConfigured
+      ? 'Mode Local'
+      : isNeedsSql
+        ? 'SQL à initialiser'
+        : isError
+          ? 'Erreur Sync'
+          : 'Supabase Synchronisé';
+
   return (
-    <div className="flex items-center gap-2">
-      {isOnline ? (
-        <button
-          onClick={triggerSync}
-          title={
-            isSupabaseConfigured
-              ? 'Connecté à Supabase Cloud. Cliquez pour synchroniser.'
-              : 'Mode Local / Démo'
-          }
-          className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-full border transition cursor-pointer ${
-            isSupabaseConfigured
-              ? 'bg-emerald-50/80 border-emerald-200 text-emerald-800 hover:bg-emerald-100/80'
-              : 'bg-stone-100 border-stone-200 text-stone-600 hover:bg-stone-200'
-          }`}
-        >
-          {isSyncing ? (
-            <RefreshCw className="h-3.5 w-3.5 animate-spin text-emerald-600" />
-          ) : isSupabaseConfigured ? (
-            <span className="relative flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-            </span>
-          ) : (
-            <Wifi className="h-3.5 w-3.5 text-stone-500" />
-          )}
-          <span className="hidden sm:inline">
-            {isSyncing ? 'Sync...' : isSupabaseConfigured ? 'Supabase Connecté' : 'Mode Local'}
-          </span>
-        </button>
+    <button
+      type="button"
+      onClick={handleSyncClick}
+      title={titleText}
+      className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-full border transition cursor-pointer ${pillClasses}`}
+    >
+      {isSyncing ? (
+        <RefreshCw className="h-3.5 w-3.5 animate-spin text-emerald-600" />
+      ) : !isSupabaseConfigured ? (
+        <Wifi className="h-3.5 w-3.5 text-stone-500" />
+      ) : isNeedsSql ? (
+        <AlertTriangle className="h-3.5 w-3.5 text-amber-600" />
+      ) : isError ? (
+        <AlertTriangle className="h-3.5 w-3.5 text-rose-600" />
       ) : (
-        <div 
-          title="Pas de connexion internet."
-          className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-full border border-amber-300 bg-amber-50 text-amber-800"
-        >
-          <WifiOff className="h-3.5 w-3.5 text-amber-600" />
-          <span className="hidden sm:inline">Hors-Ligne</span>
-        </div>
+        <span className="relative flex h-2 w-2">
+          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+          <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+        </span>
       )}
-    </div>
+      <span className="hidden sm:inline">{labelText}</span>
+    </button>
   );
 };
 
 export default NetworkStatusBadge;
-

@@ -63,10 +63,10 @@ export default function SubscriptionSection() {
 
   if (!activeTenant) {
     return (
-      <div className="bg-white rounded-none p-8 border-2 border-black text-center max-w-lg mx-auto">
-        <Building className="h-12 w-12 text-slate-400 mx-auto mb-4" />
-        <h3 className="text-lg font-black uppercase">Société Non Reconnue</h3>
-        <p className="text-xs text-slate-500 mt-2 font-serif">Veuillez vous connecter à un espace de travail valide.</p>
+      <div className="card-fox p-8 text-center max-w-lg mx-auto">
+        <Building className="h-12 w-12 text-stone-400 mx-auto mb-4" />
+        <h3 className="text-lg font-extrabold text-[#191716] font-display">Société non reconnue</h3>
+        <p className="text-xs text-stone-500 mt-2">Veuillez vous connecter à un espace de travail valide.</p>
       </div>
     );
   }
@@ -434,11 +434,11 @@ L'Atelier Haute Couture sur Nuage.
 
       </div>
 
-      {/* Grille Comparatif Détaillé CDC Section 9 */}
-      <div className="bg-white p-6 border-2 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] space-y-6">
+      {/* Grille Comparatif Détaillé */}
+      <div className="card-fox p-6 space-y-6">
         <div>
-          <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">Cahier des Charges — Section 9</span>
-          <h3 className="text-sm font-black uppercase tracking-tight text-slate-900 mt-0.5">Grille Tarifaire Complète & Services Inclus</h3>
+          <span className="text-[11px] font-bold uppercase tracking-wider text-[#F05A22]">Nos Formules</span>
+          <h3 className="text-base font-extrabold tracking-tight text-[#191716] font-display mt-0.5">Grille Tarifaire Complète & Services Inclus</h3>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
