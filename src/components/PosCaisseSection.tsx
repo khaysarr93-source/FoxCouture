@@ -982,7 +982,7 @@ export default function PosCaisseSection() {
                 </button>
 
                 <div className="px-3 py-1 bg-emerald-50 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-200 rounded-full font-mono text-xs font-semibold border border-emerald-200 dark:border-emerald-500/30">
-                  Ticket #1005
+                  Ticket #{activeSessionTickets.length + 1}
                 </div>
               </div>
 

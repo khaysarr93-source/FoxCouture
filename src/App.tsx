@@ -202,8 +202,12 @@ function MainAppContent() {
         const newSettings: AppSettings = {
           ...settings,
           raisonSociale: atelierName,
-          telephone: phone || settings.telephone,
-          emailAtelier: email || settings.emailAtelier,
+          slogan: '',
+          adresse: '',
+          ninea: '',
+          siteWebAtelier: '',
+          telephone: phone || '',
+          emailAtelier: email || '',
         };
 
         localStorage.setItem(`fox_couture_${created.id}_production_mode`, 'true');
@@ -218,6 +222,9 @@ function MainAppContent() {
         localStorage.setItem(`fox_couture_${created.id}_factures`, JSON.stringify([]));
         localStorage.setItem(`fox_couture_${created.id}_retouches`, JSON.stringify([]));
         localStorage.setItem(`fox_couture_${created.id}_notifications`, JSON.stringify([]));
+        localStorage.setItem(`fox_couture_${created.id}_sessions_caisse`, JSON.stringify([]));
+        localStorage.setItem(`fox_couture_${created.id}_tickets_caisse`, JSON.stringify([]));
+        localStorage.setItem(`fox_couture_${created.id}_sorties_caisse`, JSON.stringify([]));
 
         pushTenantToSupabase(created.id, {
           settings: newSettings,

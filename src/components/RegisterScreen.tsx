@@ -207,8 +207,12 @@ export default function RegisterScreen({ onBackToLogin, onRegisterSuccess }: Reg
     const newSettings: AppSettings = {
       ...settings,
       raisonSociale: cleanAtelier,
-      telephone: method === 'phone' ? cleanPhone : settings.telephone,
-      emailAtelier: method === 'email' ? cleanEmail : settings.emailAtelier,
+      slogan: '',
+      adresse: '',
+      ninea: '',
+      siteWebAtelier: '',
+      telephone: method === 'phone' ? cleanPhone : '',
+      emailAtelier: method === 'email' ? cleanEmail : '',
     };
 
     // Pre-populate tenant keys in localStorage so StoreProvider hydrates immediately without demo data
@@ -224,6 +228,9 @@ export default function RegisterScreen({ onBackToLogin, onRegisterSuccess }: Reg
     localStorage.setItem(`fox_couture_${created.id}_factures`, JSON.stringify([]));
     localStorage.setItem(`fox_couture_${created.id}_retouches`, JSON.stringify([]));
     localStorage.setItem(`fox_couture_${created.id}_notifications`, JSON.stringify([]));
+    localStorage.setItem(`fox_couture_${created.id}_sessions_caisse`, JSON.stringify([]));
+    localStorage.setItem(`fox_couture_${created.id}_tickets_caisse`, JSON.stringify([]));
+    localStorage.setItem(`fox_couture_${created.id}_sorties_caisse`, JSON.stringify([]));
 
     if (isSupabaseConfigured) {
       await signUpSupabaseBestEffort({
