@@ -16,7 +16,6 @@ import {
   PlusCircle, 
   MinusCircle, 
   Search, 
-  Sparkles, 
   Briefcase, 
   Phone, 
   Mail, 

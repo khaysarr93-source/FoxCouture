@@ -15,7 +15,6 @@ import {
   Moon,
   Phone,
   Scissors,
-  Sparkles,
   Sun,
   User,
 } from 'lucide-react';
@@ -338,7 +337,7 @@ export default function RegisterScreen({
 
             <div className="space-y-3 pt-2">
               <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.16em] text-[#F2B866] bg-white/8 border border-white/10 px-3 py-1 rounded-full">
-                <Sparkles className="w-3 h-3" /> Essai gratuit 15 jours
+                <Scissors className="w-3 h-3" /> Essai gratuit 15 jours
               </span>
               <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight font-display leading-tight">
                 Lancez votre atelier sur Fox Couture en 30 secondes.

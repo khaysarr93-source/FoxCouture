@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useStore } from '../store';
 import { 
   CreditCard, 
-  Sparkles, 
+  Crown, 
   Clock, 
   AlertTriangle, 
   CheckCircle, 
@@ -376,7 +376,7 @@ L'Atelier Haute Couture sur Nuage.
         <div className="bg-[#191716] text-[#FAF8F5] p-6 rounded-3xl flex flex-col justify-between">
           <div className="space-y-4">
             <div className="flex items-center gap-2 border-b border-stone-800 pb-3">
-              <Sparkles className="h-5 w-5 text-[#F05A22]" />
+              <Crown className="h-5 w-5 text-[#F05A22]" />
               <h3 className="text-xs font-bold uppercase tracking-wider text-stone-200">Formules Fox Couture</h3>
             </div>
             

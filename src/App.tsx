@@ -15,7 +15,7 @@ import {
   Box, 
   UserCheck, 
   Settings, 
-  Sparkles,
+  BookOpen,
   Menu, 
   X, 
   Bell, 
@@ -889,7 +889,7 @@ function MainAppContent() {
               className="hidden sm:inline-flex btn-fox-ghost !py-2 !px-3 !text-xs"
               title="Guide d'accueil"
             >
-              <Sparkles className="w-3.5 h-3.5 text-[#F05A22]" />
+              <BookOpen className="w-3.5 h-3.5 text-[#F05A22]" />
               <span>Guide</span>
             </button>
 

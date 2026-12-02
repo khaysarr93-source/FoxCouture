@@ -15,7 +15,6 @@ import {
   PlayCircle, 
   Scissors, 
   Cpu, 
-  Sparkles,
   AlertTriangle,
   ChevronRight
 } from 'lucide-react';

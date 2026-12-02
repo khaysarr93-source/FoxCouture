@@ -6,7 +6,6 @@ import {
   Check, 
   ArrowRight, 
   ArrowLeft, 
-  Sparkles,
   Phone,
   MapPin,
   Wallet,
@@ -143,7 +142,7 @@ export default function OnboardingModal({ isOpen, onClose }: OnboardingModalProp
           {step === 1 && (
             <div className="space-y-4">
               <div className="bg-[#F05A22]/5 border border-[#F05A22]/20 p-4 rounded-2xl text-xs text-stone-700 flex gap-3">
-                <Sparkles className="w-5 h-5 text-[#F05A22] flex-shrink-0 mt-0.5" />
+                <Scissors className="w-5 h-5 text-[#F05A22] flex-shrink-0 mt-0.5" />
                 <p className="leading-relaxed">
                   Bienvenue sur <strong>Fox Couture</strong>, la solution pensée pour les créateurs et ateliers de confection. Renseignez les coordonnées de votre atelier pour personnaliser automatiquement vos reçus, devis et fiches de mesures.
                 </p>

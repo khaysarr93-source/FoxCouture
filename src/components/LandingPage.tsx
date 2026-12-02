@@ -17,7 +17,6 @@ import {
   Scissors,
   ShieldCheck,
   Smartphone,
-  Sparkles,
   Sun,
   Users,
   Wallet,
@@ -264,7 +263,7 @@ export default function LandingPage({
           {/* Colonne Gauche : Message & CTA */}
           <div className="lg:col-span-6 space-y-6 animate-fox-in">
             <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-[11px] font-extrabold uppercase tracking-[0.14em] bg-[#191716] dark:bg-[#231F1C] text-[#F2B866] border border-[#F2B866]/30 shadow-xs">
-              <Sparkles className="w-3.5 h-3.5 text-[#F05A22]" />
+              <Scissors className="w-3.5 h-3.5 text-[#F05A22]" />
               Haute Confection · Gestion Tout-en-Un
             </span>
 

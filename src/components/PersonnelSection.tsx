@@ -10,7 +10,6 @@ import {
   Users, 
   Plus, 
   Phone, 
-  Sparkles, 
   Trash2, 
   Briefcase, 
   CheckCircle, 

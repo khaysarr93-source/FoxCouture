@@ -37,7 +37,6 @@ import {
   ChevronUp,
   MoreVertical,
   Upload,
-  Sparkles,
   Plus
 } from 'lucide-react';
 import { formatPhoneNumberForWhatsApp, buildWhatsAppLink } from '../lib/whatsapp';
