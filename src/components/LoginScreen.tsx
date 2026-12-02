@@ -4,6 +4,7 @@ import FoxLogo from './FoxLogo';
 import RegisterScreen from './RegisterScreen';
 import {
   AlertTriangle,
+  ArrowLeft,
   CheckCircle,
   Clock,
   ExternalLink,
@@ -34,9 +35,15 @@ import { useTheme } from '../lib/theme';
 
 interface LoginScreenProps {
   onLoginSuccess: (user: any) => void;
+  onBackToLanding?: () => void;
+  onSwitchToRegister?: () => void;
 }
 
-export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
+export default function LoginScreen({
+  onLoginSuccess,
+  onBackToLanding,
+  onSwitchToRegister,
+}: LoginScreenProps) {
   const { resolvedTheme, toggleTheme } = useTheme();
   const {
     employes,
@@ -339,7 +346,19 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
           <div className="absolute -bottom-24 -left-16 w-64 h-64 rounded-full bg-[#E5A855]/15 blur-3xl pointer-events-none" />
 
           <div className="relative z-10 space-y-6">
-            <FoxLogo size="md" lightText={true} />
+            <div className="flex items-center justify-between gap-2">
+              <FoxLogo size="md" lightText={true} />
+              {onBackToLanding && (
+                <button
+                  type="button"
+                  onClick={onBackToLanding}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/15 border border-white/15 text-[11px] font-bold text-stone-200 transition cursor-pointer"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>Accueil</span>
+                </button>
+              )}
+            </div>
 
             <div className="space-y-2.5 pt-2">
               <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.16em] text-[#F2B866] bg-white/8 border border-white/10 px-3 py-1 rounded-full">
@@ -478,7 +497,10 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
                   </span>
                   <button
                     type="button"
-                    onClick={() => setIsRegistering(true)}
+                    onClick={() => {
+                      if (onSwitchToRegister) onSwitchToRegister();
+                      else setIsRegistering(true);
+                    }}
                     className="px-3.5 py-1.5 rounded-full text-xs font-bold text-stone-600 dark:text-stone-300 hover:text-[#191716] dark:hover:text-white transition cursor-pointer"
                   >
                     Créer un compte

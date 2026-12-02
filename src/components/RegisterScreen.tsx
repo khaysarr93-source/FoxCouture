@@ -2,9 +2,11 @@ import React, { useState } from 'react';
 import { useStore } from '../store';
 import {
   AlertTriangle,
+  ArrowLeft,
   Building,
   CheckCircle2,
   Cloud,
+  Crown,
   ExternalLink,
   Eye,
   EyeOff,
@@ -30,16 +32,39 @@ import {
 import { isSupabaseConfigured } from '../lib/supabase';
 import { pushTenantToSupabase } from '../lib/sync';
 import { useTheme } from '../lib/theme';
+import {
+  BillingCycle,
+  getLandingPlanById,
+  LANDING_PLANS,
+  LandingPlanId,
+} from '../lib/pricingPlans';
 import { AppSettings, Employe } from '../types';
 
 interface RegisterScreenProps {
+  initialPlan?: LandingPlanId;
+  initialCycle?: BillingCycle;
+  onBackToLanding?: () => void;
   onBackToLogin: () => void;
   onRegisterSuccess: (tenantId: string, user: any) => void;
 }
 
-export default function RegisterScreen({ onBackToLogin, onRegisterSuccess }: RegisterScreenProps) {
+export default function RegisterScreen({
+  initialPlan = 'pro',
+  initialCycle = 'mensuel',
+  onBackToLanding,
+  onBackToLogin,
+  onRegisterSuccess,
+}: RegisterScreenProps) {
   const { resolvedTheme, toggleTheme } = useTheme();
   const { tenants, settings, registerTenant, setCurrentTenantId, setUserRole } = useStore();
+
+  const [selectedPlan, setSelectedPlan] = useState<LandingPlanId>(initialPlan);
+  const [selectedCycle, setSelectedCycle] = useState<BillingCycle>(initialCycle);
+  const selectedPlanConfig = getLandingPlanById(selectedPlan);
+  const selectedPlanPrice =
+    selectedCycle === 'mensuel'
+      ? selectedPlanConfig.monthlyPrice
+      : selectedPlanConfig.annualPrice;
 
   const [method, setMethod] = useState<'phone' | 'email'>('phone');
   const [atelierNom, setAtelierNom] = useState('');
@@ -176,6 +201,7 @@ export default function RegisterScreen({ onBackToLogin, onRegisterSuccess }: Reg
       statut: 'essai',
       dateExpiration: new Date(Date.now() + 15 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
       formule: 'essai',
+      notes: `Forfait choisi : ${selectedPlanConfig.name} (${selectedCycle === 'annuel' ? 'Annuel · 2 mois offerts' : 'Mensuel'})`,
       admin: {
         nom: cleanName,
         email: syntheticEmail,
@@ -265,7 +291,7 @@ export default function RegisterScreen({ onBackToLogin, onRegisterSuccess }: Reg
           dateDebutAbonnement: created.dateInscription,
           dateFinAbonnement: created.dateExpiration,
           statutAbonnement: 'essai',
-          plan: 'essai',
+          plan: `${selectedPlan}_${selectedCycle}`,
           statutPaiement: 'en_attente',
           montantAbonnement: 0,
         }
@@ -296,7 +322,19 @@ export default function RegisterScreen({ onBackToLogin, onRegisterSuccess }: Reg
           <div className="absolute -bottom-24 -left-16 w-64 h-64 rounded-full bg-[#E5A855]/15 blur-3xl pointer-events-none" />
 
           <div className="relative z-10 space-y-6">
-            <FoxLogo size="md" lightText={true} />
+            <div className="flex items-center justify-between gap-2">
+              <FoxLogo size="md" lightText={true} />
+              {onBackToLanding && (
+                <button
+                  type="button"
+                  onClick={onBackToLanding}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/15 border border-white/15 text-[11px] font-bold text-stone-200 transition cursor-pointer"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>Accueil</span>
+                </button>
+              )}
+            </div>
 
             <div className="space-y-3 pt-2">
               <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.16em] text-[#F2B866] bg-white/8 border border-white/10 px-3 py-1 rounded-full">
@@ -375,6 +413,54 @@ export default function RegisterScreen({ onBackToLogin, onRegisterSuccess }: Reg
                     Créer un compte
                   </span>
                 </div>
+              </div>
+            </div>
+
+            {/* Bannière Forfait présélectionné */}
+            <div className="rounded-2xl bg-[#FBF8F3] dark:bg-[#14110F] border border-[#F05A22]/30 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="w-8 h-8 rounded-xl bg-[#FFEDE5] dark:bg-[#F05A22]/20 text-[#F05A22] flex items-center justify-center shrink-0">
+                  <Crown className="w-4 h-4" />
+                </span>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="text-xs font-extrabold text-[#191716] dark:text-[#F5F0EA]">
+                      {selectedPlanConfig.name}
+                    </span>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#191716] dark:bg-[#F05A22] text-[#F2B866] dark:text-white">
+                      15j gratuits
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-stone-500 dark:text-stone-400 tabular">
+                    Puis {selectedPlanPrice.toLocaleString('fr-FR')} FCFA /{' '}
+                    {selectedCycle === 'mensuel' ? 'mois' : 'an (2 mois offerts)'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                <select
+                  value={selectedPlan}
+                  onChange={(e) => setSelectedPlan(e.target.value as LandingPlanId)}
+                  aria-label="Choisir le forfait"
+                  className="rounded-xl border border-stone-200 dark:border-white/10 bg-white dark:bg-[#231F1C] px-2.5 py-1.5 text-[11px] font-bold cursor-pointer"
+                >
+                  {LANDING_PLANS.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name.replace('Forfait ', '')}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSelectedCycle((c) => (c === 'mensuel' ? 'annuel' : 'mensuel'))
+                  }
+                  className="rounded-xl border border-stone-200 dark:border-white/10 bg-white dark:bg-[#231F1C] px-2.5 py-1.5 text-[11px] font-bold text-[#F05A22] cursor-pointer"
+                  title="Basculer Mensuel / Annuel"
+                >
+                  {selectedCycle === 'mensuel' ? 'Mensuel' : 'Annuel'}
+                </button>
               </div>
             </div>
 

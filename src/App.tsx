@@ -46,6 +46,8 @@ import SubscriptionSection from './components/SubscriptionSection';
 import SuperAdminSection from './components/SuperAdminSection';
 import SettingsSection from './components/SettingsSection';
 import LoginScreen from './components/LoginScreen';
+import RegisterScreen from './components/RegisterScreen';
+import LandingPage from './components/LandingPage';
 import PosCaisseSection from './components/PosCaisseSection';
 import OnboardingModal from './components/OnboardingModal';
 import FoxLogo from './components/FoxLogo';
@@ -65,6 +67,7 @@ import {
   isSuperAdminUser,
 } from './lib/superAdmin';
 import { useTheme } from './lib/theme';
+import { BillingCycle, LandingPlanId } from './lib/pricingPlans';
 import { AppSettings, Employe } from './types';
 
 
@@ -94,8 +97,65 @@ function MainAppContent() {
 
   const isSuperAdmin = isSuperAdminUser(currentUser);
 
+  const [publicView, setPublicView] = useState<'landing' | 'login' | 'register'>(() => {
+    if (typeof window === 'undefined') return 'landing';
+    const path = window.location.pathname;
+    const search = window.location.search;
+    const hash = window.location.hash;
+    if (path.startsWith('/register')) return 'register';
+    if (
+      path.startsWith('/login') ||
+      search.includes('error=') ||
+      hash.includes('error=')
+    ) {
+      return 'login';
+    }
+    return 'landing';
+  });
+
+  const [selectedPlan, setSelectedPlan] = useState<LandingPlanId>(() => {
+    if (typeof window === 'undefined') return 'pro';
+    const p = new URLSearchParams(window.location.search).get('plan');
+    if (p === 'essentiel' || p === 'pro' || p === 'entreprise') return p;
+    return 'pro';
+  });
+
+  const [selectedCycle, setSelectedCycle] = useState<BillingCycle>(() => {
+    if (typeof window === 'undefined') return 'mensuel';
+    const c = new URLSearchParams(window.location.search).get('cycle');
+    if (c === 'annuel' || c === 'mensuel') return c;
+    return 'mensuel';
+  });
+
+  const navigatePublic = (
+    view: 'landing' | 'login' | 'register',
+    plan?: LandingPlanId,
+    cycle?: BillingCycle
+  ) => {
+    const nextPlan = plan || selectedPlan;
+    const nextCycle = cycle || selectedCycle;
+    if (plan) setSelectedPlan(plan);
+    if (cycle) setSelectedCycle(cycle);
+    setPublicView(view);
+
+    if (typeof window !== 'undefined') {
+      if (view === 'landing') {
+        window.history.pushState({}, document.title, '/');
+      } else if (view === 'login') {
+        window.history.pushState({}, document.title, '/login');
+      } else {
+        window.history.pushState(
+          {},
+          document.title,
+          `/register?plan=${nextPlan}&cycle=${nextCycle}`
+        );
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
   const [activeTab, setActiveTab] = useState<ActiveTab>(() => {
-    if (typeof window !== 'undefined' && window.location.pathname.startsWith('/super-admin')) {
+    if (typeof window !== 'undefined') {
       try {
         const stored = localStorage.getItem('fox_couture_current_user');
         const parsed = stored ? JSON.parse(stored) : null;
@@ -143,21 +203,32 @@ function MainAppContent() {
         : user;
     setCurrentUser(normalizedUser);
     localStorage.setItem('fox_couture_current_user', JSON.stringify(normalizedUser));
-    if (superAdmin && typeof window !== 'undefined' && window.location.pathname.startsWith('/super-admin')) {
+    if (superAdmin) {
       setActiveTab('saas_superadmin');
-    } else if (!superAdmin && typeof window !== 'undefined' && window.location.pathname.startsWith('/super-admin')) {
+      if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/super-admin')) {
+        window.history.replaceState({}, document.title, '/super-admin');
+      }
+    } else {
       setActiveTab('dashboard');
-      window.history.replaceState({}, document.title, '/');
+      if (
+        typeof window !== 'undefined' &&
+        (window.location.pathname.startsWith('/super-admin') ||
+          window.location.pathname.startsWith('/login') ||
+          window.location.pathname.startsWith('/register'))
+      ) {
+        window.history.replaceState({}, document.title, '/');
+      }
     }
   };
 
   const handleLogout = () => {
     setCurrentUser(null);
     setCloudSubStatus(null);
+    setPublicView('landing');
     localStorage.removeItem('fox_couture_current_user');
     setUserRole('couturier');
     setActiveTab('dashboard');
-    if (typeof window !== 'undefined' && window.location.pathname.startsWith('/super-admin')) {
+    if (typeof window !== 'undefined') {
       window.history.replaceState({}, document.title, '/');
     }
     if (isSupabaseConfigured) {
@@ -389,18 +460,32 @@ function MainAppContent() {
     }
   };
 
-  // Garde stricte de sécurité pour /super-admin et rôle Super Admin
+  // Garde stricte de sécurité pour /super-admin, rôle Super Admin & redirection depuis /login ou /register
   useEffect(() => {
     if (!currentUser) return;
     if (isSuperAdmin) {
       if (userRole !== 'super_admin') setUserRole('super_admin');
+      if (typeof window !== 'undefined') {
+        const p = window.location.pathname;
+        if (
+          p.startsWith('/login') ||
+          p.startsWith('/register') ||
+          (activeTab === 'saas_superadmin' && !p.startsWith('/super-admin'))
+        ) {
+          setActiveTab('saas_superadmin');
+          window.history.replaceState({}, document.title, '/super-admin');
+        }
+      }
     } else {
       if (userRole === 'super_admin') setUserRole('tenant_admin');
       if (
         activeTab === 'saas_superadmin' ||
-        (typeof window !== 'undefined' && window.location.pathname.startsWith('/super-admin'))
+        (typeof window !== 'undefined' &&
+          (window.location.pathname.startsWith('/super-admin') ||
+            window.location.pathname.startsWith('/login') ||
+            window.location.pathname.startsWith('/register')))
       ) {
-        setActiveTab('dashboard');
+        if (activeTab === 'saas_superadmin') setActiveTab('dashboard');
         if (typeof window !== 'undefined') {
           window.history.replaceState({}, document.title, '/');
         }
@@ -408,10 +493,27 @@ function MainAppContent() {
     }
   }, [currentUser, isSuperAdmin, userRole, activeTab]);
 
-  // Synchronise navigation navigateur (/super-admin <-> /)
+  // Synchronise navigation navigateur (/ <-> /login <-> /register <-> /super-admin)
   useEffect(() => {
     const onPopState = () => {
-      if (window.location.pathname.startsWith('/super-admin')) {
+      const path = window.location.pathname;
+      if (!currentUser) {
+        if (path.startsWith('/register')) {
+          const sp = new URLSearchParams(window.location.search);
+          const p = sp.get('plan');
+          const c = sp.get('cycle');
+          if (p === 'essentiel' || p === 'pro' || p === 'entreprise') setSelectedPlan(p);
+          if (c === 'annuel' || c === 'mensuel') setSelectedCycle(c);
+          setPublicView('register');
+        } else if (path.startsWith('/login')) {
+          setPublicView('login');
+        } else {
+          setPublicView('landing');
+        }
+        return;
+      }
+
+      if (path.startsWith('/super-admin')) {
         if (isSuperAdmin) {
           setActiveTab('saas_superadmin');
         } else {
@@ -424,7 +526,7 @@ function MainAppContent() {
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, [isSuperAdmin, activeTab]);
+  }, [currentUser, isSuperAdmin, activeTab]);
 
   // Vérification en direct du statut d'abonnement dans Supabase pour blocage automatique
   useEffect(() => {
@@ -480,7 +582,38 @@ function MainAppContent() {
   }
 
   if (!currentUser) {
-    return <LoginScreen onLoginSuccess={handleLoginSuccess} />;
+    if (publicView === 'register') {
+      return (
+        <RegisterScreen
+          initialPlan={selectedPlan}
+          initialCycle={selectedCycle}
+          onBackToLanding={() => navigatePublic('landing')}
+          onBackToLogin={() => navigatePublic('login')}
+          onRegisterSuccess={(tenantId, user) => {
+            setCurrentTenantId(tenantId);
+            setUserRole('tenant_admin');
+            handleLoginSuccess(user);
+          }}
+        />
+      );
+    }
+
+    if (publicView === 'login') {
+      return (
+        <LoginScreen
+          onLoginSuccess={handleLoginSuccess}
+          onBackToLanding={() => navigatePublic('landing')}
+          onSwitchToRegister={() => navigatePublic('register')}
+        />
+      );
+    }
+
+    return (
+      <LandingPage
+        onGoToLogin={() => navigatePublic('login')}
+        onStartRegister={(plan, cycle) => navigatePublic('register', plan || 'pro', cycle || 'mensuel')}
+      />
+    );
   }
 
   if (accessCheck.blocked) {
