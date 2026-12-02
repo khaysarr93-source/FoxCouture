@@ -142,6 +142,7 @@ interface AtelierStore {
   updatePricing: (pricing: { mensuel: number; annuel: number }) => void;
   registerTenant: (tenantData: Omit<Tenant, 'id' | 'dateInscription' | 'paiements'>) => Tenant;
   updateTenant: (tenant: Tenant) => void;
+  deleteTenant: (tenantId: string) => void;
   addTenantPayment: (tenantId: string, payment: Omit<SaasPaiement, 'id' | 'date'>) => void;
   
   // Promo code operations
@@ -1351,7 +1352,16 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     setSyncState('syncing');
     await clearTenantInSupabase(currentTenantId);
-    const pushRes = await pushTenantToSupabase(currentTenantId, freshSnapshot);
+    const activeT = tenants.find((t) => t.id === currentTenantId);
+    const pushRes = await pushTenantToSupabase(currentTenantId, freshSnapshot, {
+      gerantNom: info.gerantNom.trim() || activeT?.admin.nom || 'Gérant',
+      dateInscription: activeT?.dateInscription || new Date().toISOString().split('T')[0],
+      dateFinAbonnement: activeT?.dateExpiration || new Date(Date.now() + 15 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
+      statutAbonnement: activeT?.statut || 'essai',
+      plan: activeT?.formule || 'essai',
+      statutPaiement: activeT?.statutPaiement || 'en_attente',
+      montantAbonnement: activeT?.montantAbonnement || 0,
+    });
     if (pushRes.ok) {
       setSyncState('synced');
       setLastSyncError(null);
@@ -1655,6 +1665,41 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const updateTenant = (updated: Tenant) => {
     setTenants(prev => prev.map(t => t.id === updated.id ? updated : t));
+  };
+
+  const deleteTenant = (tenantId: string) => {
+    setTenants(prev => {
+      const remaining = prev.filter(t => t.id !== tenantId);
+      if (currentTenantId === tenantId) {
+        const nextId = remaining[0]?.id || 'tenant-fox';
+        setCurrentTenantId(nextId);
+      }
+      return remaining;
+    });
+    const suffixKeys = [
+      'production_mode',
+      'clients',
+      'mesures',
+      'commandes',
+      'tissus',
+      'fournisseurs',
+      'employes',
+      'rendezvous',
+      'factures',
+      'retouches',
+      'notifications',
+      'settings',
+      'sessions_caisse',
+      'tickets_caisse',
+      'sorties_caisse',
+    ];
+    suffixKeys.forEach((k) => {
+      try {
+        localStorage.removeItem(`fox_couture_${tenantId}_${k}`);
+      } catch {
+        // Ignore storage errors
+      }
+    });
   };
 
   const addTenantPayment = (tenantId: string, paymentData: Omit<SaasPaiement, 'id' | 'date'>) => {
@@ -2490,6 +2535,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       updatePricing,
       registerTenant,
       updateTenant,
+      deleteTenant,
       addTenantPayment,
       
       // Promo code exports

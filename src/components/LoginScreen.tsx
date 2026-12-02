@@ -15,7 +15,6 @@ import {
   Moon,
   Phone,
   Scissors,
-  ShieldCheck,
   Sun,
   User,
 } from 'lucide-react';
@@ -25,9 +24,12 @@ import {
   normalizePhone,
   phonesMatch,
   sendPhoneOtpSupabase,
+  signInWithEmailSupabase,
   signInWithGoogleSupabase,
   verifyPhoneOtpSupabase,
 } from '../lib/auth';
+import { isSupabaseConfigured } from '../lib/supabase';
+import { isSuperAdminEmail } from '../lib/superAdmin';
 import { useTheme } from '../lib/theme';
 
 interface LoginScreenProps {
@@ -150,7 +152,7 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
     });
   };
 
-  const handleLoginSubmit = (e: React.FormEvent) => {
+  const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
     setSuccessMsg('');
@@ -188,6 +190,7 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
             prenom: matchedTenant.admin.nom,
             nom: '(Gérant)',
             telephone: normalized,
+            email: matchedTenant.admin.email,
             roleSaaS: 'tenant_admin',
             avatarColor: 'bg-[#191716] text-white',
           });
@@ -226,44 +229,35 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
       return;
     }
 
-    // 1. SuperAdmin
-    if (email === 'superadmin@foxcouture.sn' && password === 'superadmin123') {
-      setUserRole('super_admin');
-      setSuccessMsg('Connexion réussie en tant que Super-Administrateur !');
-      setTimeout(() => {
-        onLoginSuccess({
-          id: 'super-admin',
-          prenom: 'Super',
-          nom: 'Administrateur',
-          roleSaaS: 'super_admin',
-          avatarColor: 'bg-emerald-600 text-white',
-        });
-      }, 450);
-      return;
-    }
+    const isSuperAdmin = isSuperAdminEmail(email);
 
-    // 2. Match ANY tenant admin automatically by email
+    // 1. Match ANY local tenant admin by email
     const matchedTenant = tenants.find(
       (t) => t.admin.email?.toLowerCase() === email && t.admin.motDePasse === password
     );
     if (matchedTenant) {
       setCurrentTenantId(matchedTenant.id);
-      setUserRole('tenant_admin');
-      setSuccessMsg(`Connexion réussie : ${matchedTenant.raisonSociale}`);
+      const assignedRole = isSuperAdmin ? 'super_admin' : 'tenant_admin';
+      setUserRole(assignedRole);
+      setSuccessMsg(
+        isSuperAdmin
+          ? 'Connexion Super-Administrateur SaaS réussie !'
+          : `Connexion réussie : ${matchedTenant.raisonSociale}`
+      );
       setTimeout(() => {
         onLoginSuccess({
-          id: `tenant-admin-${matchedTenant.id}`,
-          prenom: matchedTenant.admin.nom,
-          nom: '(Gérant)',
+          id: isSuperAdmin ? 'super-admin-khay' : `tenant-admin-${matchedTenant.id}`,
+          prenom: isSuperAdmin ? 'Khay' : matchedTenant.admin.nom,
+          nom: isSuperAdmin ? 'Sarr (Super Admin)' : '(Gérant)',
           email,
-          roleSaaS: 'tenant_admin',
-          avatarColor: 'bg-[#191716] text-white',
+          roleSaaS: assignedRole,
+          avatarColor: isSuperAdmin ? 'bg-emerald-600 text-white' : 'bg-[#191716] text-white',
         });
       }, 450);
       return;
     }
 
-    // 3. Employee in active tenant
+    // 2. Employee in active tenant
     const matchedEmployee = employes.find(
       (emp) => emp.email?.toLowerCase() === email && emp.motDePasse === password
     );
@@ -277,10 +271,45 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
         derniereConnexion: new Date().toISOString().replace('T', ' ').substring(0, 16),
       };
       updateEmploye(updated);
-      setUserRole(matchedEmployee.roleSaaS || 'couturier');
+      const assignedRole = isSuperAdmin ? 'super_admin' : (matchedEmployee.roleSaaS || 'couturier');
+      setUserRole(assignedRole);
       setSuccessMsg(`Ravi de vous revoir, ${matchedEmployee.prenom} !`);
-      setTimeout(() => onLoginSuccess(updated), 450);
+      setTimeout(() => onLoginSuccess({ ...updated, roleSaaS: assignedRole }), 450);
       return;
+    }
+
+    // 3. Fallback Supabase Auth Email + Password (notamment pour khay.sarr93@gmail.com)
+    if (isSupabaseConfigured) {
+      setBusy(true);
+      const supaRes = await signInWithEmailSupabase(email, password);
+      setBusy(false);
+      if (supaRes.ok && supaRes.user) {
+        const meta = supaRes.user.user_metadata || {};
+        const fullName = String(meta.full_name || meta.name || email.split('@')[0] || 'Utilisateur');
+        const parts = fullName.trim().split(/\s+/);
+        const matchedAny = tenants.find((t) => t.admin.email?.toLowerCase() === email);
+        if (matchedAny) {
+          setCurrentTenantId(matchedAny.id);
+        }
+        const assignedRole = isSuperAdmin ? 'super_admin' : 'tenant_admin';
+        setUserRole(assignedRole);
+        setSuccessMsg(
+          isSuperAdmin
+            ? 'Connexion Super-Administrateur SaaS réussie !'
+            : 'Connexion Supabase réussie !'
+        );
+        setTimeout(() => {
+          onLoginSuccess({
+            id: supaRes.user.id,
+            prenom: parts[0] || 'Artisan',
+            nom: parts.slice(1).join(' '),
+            email,
+            roleSaaS: assignedRole,
+            avatarColor: isSuperAdmin ? 'bg-emerald-600 text-white' : 'bg-[#F05A22] text-white',
+          });
+        }, 350);
+        return;
+      }
     }
 
     setErrorMsg('Identifiants incorrects. Vérifiez votre email et votre mot de passe.');
@@ -411,24 +440,6 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
                     </button>
                   );
                 })}
-
-              <button
-                type="button"
-                onClick={() => quickFill({ email: 'superadmin@foxcouture.sn', pass: 'superadmin123' })}
-                className="w-full text-left bg-emerald-500/10 hover:bg-emerald-500/15 border border-emerald-500/25 p-3 rounded-2xl text-xs cursor-pointer transition-all flex items-center gap-3"
-              >
-                <div className="w-8 h-8 rounded-xl bg-emerald-500/20 text-emerald-300 flex items-center justify-center shrink-0">
-                  <ShieldCheck className="h-4 w-4" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <span className="font-bold text-emerald-200 block truncate">
-                    Super-Admin Fox Couture
-                  </span>
-                  <span className="text-[11px] text-emerald-300/70 block truncate">
-                    superadmin@foxcouture.sn
-                  </span>
-                </div>
-              </button>
             </div>
           </div>
         </div>

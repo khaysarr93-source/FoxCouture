@@ -241,22 +241,35 @@ export default function RegisterScreen({ onBackToLogin, onRegisterSuccess }: Reg
         atelierName: cleanAtelier,
       });
 
-      await pushTenantToSupabase(created.id, {
-        settings: newSettings,
-        clients: [],
-        ficheMesures: [],
-        commandes: [],
-        tissus: [],
-        fournisseurs: [],
-        employes: [ownerEmployee],
-        rendezVous: [],
-        factures: [],
-        retouches: [],
-        sessionsCaisse: [],
-        ticketsCaisse: [],
-        sortiesCaisse: [],
-        notifications: [],
-      });
+      await pushTenantToSupabase(
+        created.id,
+        {
+          settings: newSettings,
+          clients: [],
+          ficheMesures: [],
+          commandes: [],
+          tissus: [],
+          fournisseurs: [],
+          employes: [ownerEmployee],
+          rendezVous: [],
+          factures: [],
+          retouches: [],
+          sessionsCaisse: [],
+          ticketsCaisse: [],
+          sortiesCaisse: [],
+          notifications: [],
+        },
+        {
+          gerantNom: cleanName,
+          dateInscription: created.dateInscription,
+          dateDebutAbonnement: created.dateInscription,
+          dateFinAbonnement: created.dateExpiration,
+          statutAbonnement: 'essai',
+          plan: 'essai',
+          statutPaiement: 'en_attente',
+          montantAbonnement: 0,
+        }
+      );
     }
 
     setCurrentTenantId(created.id);

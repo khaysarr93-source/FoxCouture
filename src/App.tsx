@@ -29,7 +29,8 @@ import {
   RefreshCw,
   Plus,
   Sun,
-  Moon
+  Moon,
+  Crown
 } from 'lucide-react';
 
 import Dashboard from './components/Dashboard';
@@ -51,9 +52,18 @@ import FoxLogo from './components/FoxLogo';
 import PWAInstallPrompt from './components/PWAInstallPrompt';
 import NetworkStatusBadge from './components/NetworkStatusBadge';
 import LiveClock from './components/LiveClock';
+import SubscriptionBlockedScreen from './components/SubscriptionBlockedScreen';
 import { supabase, isSupabaseConfigured } from './lib/supabase';
 import { cleanOAuthParamsFromUrl, hasOAuthCallbackInUrl, phonesMatch } from './lib/auth';
-import { pushTenantToSupabase } from './lib/sync';
+import {
+  fetchEntrepriseSubscriptionStatus,
+  pushTenantToSupabase,
+} from './lib/sync';
+import {
+  evaluateTenantAccess,
+  isSuperAdminEmail,
+  isSuperAdminUser,
+} from './lib/superAdmin';
 import { useTheme } from './lib/theme';
 import { AppSettings, Employe } from './types';
 
@@ -75,11 +85,37 @@ export type ActiveTab =
 
 function MainAppContent() {
   const { resolvedTheme, toggleTheme } = useTheme();
-  const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
+
+  // Session utilisateur
+  const [currentUser, setCurrentUser] = useState<any>(() => {
+    const stored = localStorage.getItem('fox_couture_current_user');
+    return stored ? JSON.parse(stored) : null;
+  });
+
+  const isSuperAdmin = isSuperAdminUser(currentUser);
+
+  const [activeTab, setActiveTab] = useState<ActiveTab>(() => {
+    if (typeof window !== 'undefined' && window.location.pathname.startsWith('/super-admin')) {
+      try {
+        const stored = localStorage.getItem('fox_couture_current_user');
+        const parsed = stored ? JSON.parse(stored) : null;
+        if (isSuperAdminUser(parsed)) return 'saas_superadmin';
+      } catch {
+        // Ignore parse error
+      }
+    }
+    return 'dashboard';
+  });
   const [openNewOrder, setOpenNewOrder] = useState(false);
   const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
   const [isNotifDropdownOpen, setIsNotifDropdownOpen] = useState(false);
   const [isSettingsDropdownOpen, setIsSettingsDropdownOpen] = useState(false);
+  const [cloudSubStatus, setCloudSubStatus] = useState<{
+    found: boolean;
+    statut?: string;
+    dateFin?: string | null;
+  } | null>(null);
+  const [subCheckNonce, setSubCheckNonce] = useState(0);
   
   // Modal Onboarding (CDC Section 5)
   const [isOnboardingOpen, setIsOnboardingOpen] = useState<boolean>(() => {
@@ -87,12 +123,6 @@ function MainAppContent() {
       return localStorage.getItem('fox_couture_onboarded') !== 'true';
     }
     return false;
-  });
-
-  // Session utilisateur
-  const [currentUser, setCurrentUser] = useState<any>(() => {
-    const stored = localStorage.getItem('fox_couture_current_user');
-    return stored ? JSON.parse(stored) : null;
   });
 
   const [oauthPending, setOauthPending] = useState<boolean>(() => {
@@ -105,15 +135,31 @@ function MainAppContent() {
   });
 
   const handleLoginSuccess = (user: any) => {
-    setCurrentUser(user);
-    localStorage.setItem('fox_couture_current_user', JSON.stringify(user));
+    const superAdmin = isSuperAdminUser(user);
+    const normalizedUser = superAdmin
+      ? { ...user, roleSaaS: 'super_admin' }
+      : user?.roleSaaS === 'super_admin'
+        ? { ...user, roleSaaS: 'tenant_admin' }
+        : user;
+    setCurrentUser(normalizedUser);
+    localStorage.setItem('fox_couture_current_user', JSON.stringify(normalizedUser));
+    if (superAdmin && typeof window !== 'undefined' && window.location.pathname.startsWith('/super-admin')) {
+      setActiveTab('saas_superadmin');
+    } else if (!superAdmin && typeof window !== 'undefined' && window.location.pathname.startsWith('/super-admin')) {
+      setActiveTab('dashboard');
+      window.history.replaceState({}, document.title, '/');
+    }
   };
 
   const handleLogout = () => {
     setCurrentUser(null);
+    setCloudSubStatus(null);
     localStorage.removeItem('fox_couture_current_user');
     setUserRole('couturier');
     setActiveTab('dashboard');
+    if (typeof window !== 'undefined' && window.location.pathname.startsWith('/super-admin')) {
+      window.history.replaceState({}, document.title, '/');
+    }
     if (isSupabaseConfigured) {
       supabase.auth.signOut().catch(() => {});
     }
@@ -130,7 +176,8 @@ function MainAppContent() {
     setCurrentTenantId,
     registerTenant,
     userRole,
-    setUserRole
+    setUserRole,
+    isProductionMode,
   } = useStore();
 
   // Synchronise le retour OAuth (Google) ou OTP depuis Supabase Auth
@@ -164,9 +211,11 @@ function MainAppContent() {
           (phone && phonesMatch(t.admin.telephone, phone))
       );
 
+      const oauthSuperAdmin = isSuperAdminEmail(email);
+
       if (matched) {
         setCurrentTenantId(matched.id);
-      } else if (email || phone) {
+      } else if (!oauthSuperAdmin && (email || phone)) {
         const atelierName = String(meta.atelier_name || `Atelier ${parts[0]}`);
         const created = registerTenant({
           raisonSociale: atelierName,
@@ -226,27 +275,41 @@ function MainAppContent() {
         localStorage.setItem(`fox_couture_${created.id}_tickets_caisse`, JSON.stringify([]));
         localStorage.setItem(`fox_couture_${created.id}_sorties_caisse`, JSON.stringify([]));
 
-        pushTenantToSupabase(created.id, {
-          settings: newSettings,
-          clients: [],
-          ficheMesures: [],
-          commandes: [],
-          tissus: [],
-          fournisseurs: [],
-          employes: [ownerEmployee],
-          rendezVous: [],
-          factures: [],
-          retouches: [],
-          sessionsCaisse: [],
-          ticketsCaisse: [],
-          sortiesCaisse: [],
-          notifications: [],
-        }).catch(() => {});
+        pushTenantToSupabase(
+          created.id,
+          {
+            settings: newSettings,
+            clients: [],
+            ficheMesures: [],
+            commandes: [],
+            tissus: [],
+            fournisseurs: [],
+            employes: [ownerEmployee],
+            rendezVous: [],
+            factures: [],
+            retouches: [],
+            sessionsCaisse: [],
+            ticketsCaisse: [],
+            sortiesCaisse: [],
+            notifications: [],
+          },
+          {
+            gerantNom: fullName,
+            dateInscription: created.dateInscription,
+            dateDebutAbonnement: created.dateInscription,
+            dateFinAbonnement: created.dateExpiration,
+            statutAbonnement: 'essai',
+            plan: 'essai',
+            statutPaiement: 'en_attente',
+            montantAbonnement: 0,
+          }
+        ).catch(() => {});
 
         setCurrentTenantId(created.id);
       }
 
-      setUserRole('tenant_admin');
+      const resolvedRole = oauthSuperAdmin ? 'super_admin' : 'tenant_admin';
+      setUserRole(resolvedRole);
       handleLoginSuccess({
         id: supaUser.id,
         prenom: parts[0] || 'Artisan',
@@ -254,8 +317,8 @@ function MainAppContent() {
         email: email || undefined,
         telephone: phone || undefined,
         avatarUrl,
-        roleSaaS: 'tenant_admin',
-        avatarColor: 'bg-[#F05A22] text-white',
+        roleSaaS: resolvedRole,
+        avatarColor: oauthSuperAdmin ? 'bg-emerald-600 text-white' : 'bg-[#F05A22] text-white',
       });
 
       cleanOAuthParamsFromUrl();
@@ -303,9 +366,101 @@ function MainAppContent() {
   ];
 
   const handleNavigate = (tab: ActiveTab) => {
+    if (tab === 'saas_superadmin' && !isSuperAdmin) {
+      setActiveTab('dashboard');
+      setIsMobileDrawerOpen(false);
+      if (typeof window !== 'undefined' && window.location.pathname.startsWith('/super-admin')) {
+        window.history.replaceState({}, document.title, '/');
+      }
+      return;
+    }
+
     setActiveTab(tab);
     setIsMobileDrawerOpen(false);
+
+    if (typeof window !== 'undefined') {
+      if (tab === 'saas_superadmin') {
+        if (!window.location.pathname.startsWith('/super-admin')) {
+          window.history.pushState({}, document.title, '/super-admin');
+        }
+      } else if (window.location.pathname.startsWith('/super-admin')) {
+        window.history.pushState({}, document.title, '/');
+      }
+    }
   };
+
+  // Garde stricte de sécurité pour /super-admin et rôle Super Admin
+  useEffect(() => {
+    if (!currentUser) return;
+    if (isSuperAdmin) {
+      if (userRole !== 'super_admin') setUserRole('super_admin');
+    } else {
+      if (userRole === 'super_admin') setUserRole('tenant_admin');
+      if (
+        activeTab === 'saas_superadmin' ||
+        (typeof window !== 'undefined' && window.location.pathname.startsWith('/super-admin'))
+      ) {
+        setActiveTab('dashboard');
+        if (typeof window !== 'undefined') {
+          window.history.replaceState({}, document.title, '/');
+        }
+      }
+    }
+  }, [currentUser, isSuperAdmin, userRole, activeTab]);
+
+  // Synchronise navigation navigateur (/super-admin <-> /)
+  useEffect(() => {
+    const onPopState = () => {
+      if (window.location.pathname.startsWith('/super-admin')) {
+        if (isSuperAdmin) {
+          setActiveTab('saas_superadmin');
+        } else {
+          setActiveTab('dashboard');
+          window.history.replaceState({}, document.title, '/');
+        }
+      } else if (activeTab === 'saas_superadmin') {
+        setActiveTab('dashboard');
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [isSuperAdmin, activeTab]);
+
+  // Vérification en direct du statut d'abonnement dans Supabase pour blocage automatique
+  useEffect(() => {
+    if (!currentUser || isSuperAdmin || !currentTenantId || !isSupabaseConfigured) {
+      setCloudSubStatus(null);
+      return;
+    }
+    let cancelled = false;
+    fetchEntrepriseSubscriptionStatus(currentTenantId).then((res) => {
+      if (!cancelled && res) {
+        setCloudSubStatus(res);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUser, isSuperAdmin, currentTenantId, subCheckNonce]);
+
+  const accessCheck = (() => {
+    if (isSuperAdmin) return { blocked: false };
+    if (cloudSubStatus?.found) {
+      return evaluateTenantAccess({
+        userEmail: currentUser?.email,
+        statut: cloudSubStatus.statut,
+        dateFin: cloudSubStatus.dateFin,
+      });
+    }
+    if (activeTenant && (currentTenantId !== 'tenant-fox' || isProductionMode)) {
+      return evaluateTenantAccess({
+        userEmail: currentUser?.email,
+        statut: activeTenant.statut,
+        dateFin: activeTenant.dateExpiration,
+      });
+    }
+    return { blocked: false };
+  })();
 
   if (!currentUser && oauthPending) {
     return (
@@ -326,6 +481,18 @@ function MainAppContent() {
 
   if (!currentUser) {
     return <LoginScreen onLoginSuccess={handleLoginSuccess} />;
+  }
+
+  if (accessCheck.blocked) {
+    return (
+      <SubscriptionBlockedScreen
+        atelierNom={activeTenant?.raisonSociale || settings.raisonSociale || 'Votre Atelier'}
+        statusLabel={accessCheck.statusLabel}
+        dateExpiration={cloudSubStatus?.dateFin || activeTenant?.dateExpiration || null}
+        onRetryCheck={() => setSubCheckNonce((n) => n + 1)}
+        onLogout={handleLogout}
+      />
+    );
   }
 
   return (
@@ -390,6 +557,29 @@ function MainAppContent() {
               );
 
             })}
+
+            {isSuperAdmin && (
+              <div className="pt-3 mt-3 border-t border-white/10">
+                <button
+                  onClick={() => handleNavigate('saas_superadmin')}
+                  className={`group relative w-full flex items-center gap-3.5 px-4 py-3 rounded-2xl text-sm font-semibold transition-all duration-200 cursor-pointer ${
+                    activeTab === 'saas_superadmin'
+                      ? 'bg-gradient-to-r from-[#F2B866] to-[#F05A22] text-[#161412] font-extrabold shadow-[0_8px_20px_-6px_rgba(242,184,102,0.5)]'
+                      : 'text-[#F2B866] hover:text-white hover:bg-white/10 border border-[#F2B866]/25'
+                  }`}
+                >
+                  <Crown
+                    className={`w-[18px] h-[18px] transition-transform group-hover:scale-110 ${
+                      activeTab === 'saas_superadmin' ? 'text-[#161412]' : 'text-[#F2B866]'
+                    }`}
+                  />
+                  <span>Administration SaaS</span>
+                  {activeTab === 'saas_superadmin' && (
+                    <span className="ml-auto w-1.5 h-1.5 rounded-full bg-[#161412]" />
+                  )}
+                </button>
+              </div>
+            )}
           </nav>
         </div>
 
@@ -631,7 +821,9 @@ function MainAppContent() {
               {activeTab === 'equipe' && <PersonnelSection />}
               {activeTab === 'retouches' && <RetoucheSection />}
               {activeTab === 'saas_subscription' && <SubscriptionSection />}
-              {activeTab === 'saas_superadmin' && <SuperAdminSection />}
+              {activeTab === 'saas_superadmin' && isSuperAdmin && (
+                <SuperAdminSection currentUser={currentUser} />
+              )}
               {activeTab === 'settings' && <SettingsSection />}
             </motion.div>
           </AnimatePresence>

@@ -237,8 +237,8 @@ export interface AppNotification {
   linkTo?: { tab: string; id?: string };
 }
 
-export type StatutSaaS = 'en_attente' | 'essai' | 'actif' | 'suspendu' | 'resilie';
-export type FormuleSaaS = 'mensuel' | 'annuel' | 'essai';
+export type StatutSaaS = 'en_attente' | 'essai' | 'actif' | 'pause' | 'suspendu' | 'impaye' | 'resilie';
+export type FormuleSaaS = 'essai' | 'mensuel' | 'trimestriel' | 'semestriel' | 'annuel';
 export type MoyenPaiementSaaS = 'mobile_money' | 'virement' | 'carte';
 export type StatutPaiementSaaS = 'reussi' | 'echoue' | 'en_attente';
 
@@ -269,6 +269,9 @@ export interface Tenant {
   dateInscription: string;
   dateExpiration: string; // date format YYYY-MM-DD
   formule: FormuleSaaS;
+  statutPaiement?: 'paye' | 'en_attente' | 'impaye';
+  montantAbonnement?: number;
+  dateDebutAbonnement?: string;
   admin: SaasAdmin;
   paiements: SaasPaiement[];
   notes?: string;

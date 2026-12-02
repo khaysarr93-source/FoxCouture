@@ -270,3 +270,34 @@ export async function signUpSupabaseBestEffort(params: {
     // Non-blocking best-effort cloud registration
   }
 }
+
+export async function signInWithEmailSupabase(
+  email: string,
+  password: string
+): Promise<{
+  ok: boolean;
+  user?: any;
+  message?: string;
+}> {
+  if (!isSupabaseConfigured) {
+    return { ok: false, message: 'Supabase non configuré.' };
+  }
+
+  try {
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email: email.trim().toLowerCase(),
+      password,
+    });
+
+    if (error) {
+      return { ok: false, message: error.message };
+    }
+
+    return { ok: true, user: data.user };
+  } catch (err: any) {
+    return {
+      ok: false,
+      message: err?.message || 'Erreur lors de la connexion email.',
+    };
+  }
+}

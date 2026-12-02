@@ -510,12 +510,35 @@ export async function loadTenantFromSupabase(tenantId: string): Promise<
   }
 }
 
+export interface InitialSubscriptionMeta {
+  gerantNom?: string;
+  dateInscription?: string;
+  dateDebutAbonnement?: string;
+  dateFinAbonnement?: string;
+  statutAbonnement?: string;
+  plan?: string;
+  statutPaiement?: string;
+  montantAbonnement?: number;
+}
+
+function isMissingColumnError(error: any): boolean {
+  if (!error) return false;
+  const code = String(error.code || '');
+  const msg = String(error.message || '').toLowerCase();
+  return (
+    code === '42703' ||
+    code === 'PGRST204' ||
+    (msg.includes('column') && (msg.includes('does not exist') || msg.includes('schema cache')))
+  );
+}
+
 /**
  * Envoie tout l'état d'un atelier vers Supabase (upsert sur chaque table fox_*).
  */
 export async function pushTenantToSupabase(
   tenantId: string,
-  snapshot: TenantCloudSnapshot
+  snapshot: TenantCloudSnapshot,
+  initialSubscriptionMeta?: InitialSubscriptionMeta
 ): Promise<{
   ok: boolean;
   needsSql?: boolean;
@@ -529,29 +552,62 @@ export async function pushTenantToSupabase(
   try {
     const nowIso = new Date().toISOString();
 
-    const ops: PromiseLike<any>[] = [
-      supabase.from('fox_entreprises').upsert(
-        {
-          id: tenantId,
-          raison_sociale: snapshot.settings.raisonSociale || 'Mon Atelier',
-          telephone: snapshot.settings.telephone || null,
-          email: snapshot.settings.emailAtelier || null,
-          adresse: snapshot.settings.adresse || null,
-          ninea: snapshot.settings.ninea || null,
-          devise: snapshot.settings.devise || 'FCFA',
-          settings: snapshot.settings,
-          caisse_state: {
-            sessionsCaisse: snapshot.sessionsCaisse,
-            ticketsCaisse: snapshot.ticketsCaisse,
-            sortiesCaisse: snapshot.sortiesCaisse,
-            retouches: snapshot.retouches,
-            notifications: snapshot.notifications,
-          },
-          updated_at: nowIso,
-        },
-        { onConflict: 'id' }
-      ),
-    ];
+    const baseEntrepriseRow: Record<string, any> = {
+      id: tenantId,
+      raison_sociale: snapshot.settings.raisonSociale || 'Mon Atelier',
+      telephone: snapshot.settings.telephone || null,
+      email: snapshot.settings.emailAtelier || null,
+      adresse: snapshot.settings.adresse || null,
+      ninea: snapshot.settings.ninea || null,
+      devise: snapshot.settings.devise || 'FCFA',
+      settings: snapshot.settings,
+      caisse_state: {
+        sessionsCaisse: snapshot.sessionsCaisse,
+        ticketsCaisse: snapshot.ticketsCaisse,
+        sortiesCaisse: snapshot.sortiesCaisse,
+        retouches: snapshot.retouches,
+        notifications: snapshot.notifications,
+      },
+      updated_at: nowIso,
+    };
+
+    const extendedEntrepriseRow: Record<string, any> = initialSubscriptionMeta
+      ? {
+          ...baseEntrepriseRow,
+          ...(initialSubscriptionMeta.gerantNom !== undefined ? { gerant_nom: initialSubscriptionMeta.gerantNom } : {}),
+          ...(initialSubscriptionMeta.dateInscription ? { date_inscription: initialSubscriptionMeta.dateInscription } : {}),
+          ...(initialSubscriptionMeta.dateDebutAbonnement ? { date_debut_abonnement: initialSubscriptionMeta.dateDebutAbonnement } : {}),
+          ...(initialSubscriptionMeta.dateFinAbonnement ? { date_fin_abonnement: initialSubscriptionMeta.dateFinAbonnement } : {}),
+          ...(initialSubscriptionMeta.statutAbonnement ? { statut_abonnement: initialSubscriptionMeta.statutAbonnement } : {}),
+          ...(initialSubscriptionMeta.plan ? { plan: initialSubscriptionMeta.plan } : {}),
+          ...(initialSubscriptionMeta.statutPaiement ? { statut_paiement: initialSubscriptionMeta.statutPaiement } : {}),
+          ...(initialSubscriptionMeta.montantAbonnement !== undefined ? { montant_abonnement: initialSubscriptionMeta.montantAbonnement } : {}),
+        }
+      : baseEntrepriseRow;
+
+    let entrepriseUpsert = await supabase
+      .from('fox_entreprises')
+      .upsert(extendedEntrepriseRow, { onConflict: 'id' });
+
+    if (entrepriseUpsert.error && initialSubscriptionMeta && isMissingColumnError(entrepriseUpsert.error)) {
+      entrepriseUpsert = await supabase
+        .from('fox_entreprises')
+        .upsert(baseEntrepriseRow, { onConflict: 'id' });
+    }
+
+    if (entrepriseUpsert.error) {
+      if (isMissingTableError(entrepriseUpsert.error)) {
+        return {
+          ok: false,
+          needsSql: true,
+          message:
+            'Tables fox_* absentes dans Supabase. Exécutez d\'abord le script SQL dans Supabase SQL Editor.',
+        };
+      }
+      return { ok: false, message: `Erreur Supabase : ${entrepriseUpsert.error.message}` };
+    }
+
+    const ops: PromiseLike<any>[] = [];
 
     if (snapshot.clients.length > 0) {
       ops.push(
@@ -766,7 +822,7 @@ export async function deleteRowFromSupabase(table: FoxCloudTable, id: string): P
   }
 }
 
-export async function clearTenantInSupabase(tenantId: string): Promise<{ needsSql?: boolean }> {
+export async function clearTenantInSupabase(tenantId: string): Promise<{ needsSql?: boolean; error?: string }> {
   if (!isSupabaseConfigured || !supabase) return {};
   const tables: FoxCloudTable[] = [
     'fox_factures',
@@ -784,10 +840,174 @@ export async function clearTenantInSupabase(tenantId: string): Promise<{ needsSq
       ...tables.map((t) => supabase.from(t).delete().eq('tenant_id', tenantId)),
       supabase.from('fox_entreprises').delete().eq('id', tenantId),
     ]);
-    const errRes = results.find((r) => r?.error && isMissingTableError(r.error));
-    if (errRes) return { needsSql: true };
+    const missingErr = results.find((r) => r?.error && isMissingTableError(r.error));
+    if (missingErr) return { needsSql: true };
+    const firstErr = results.find((r) => r?.error);
+    if (firstErr?.error) return { error: firstErr.error.message };
     return {};
-  } catch {
-    return {};
+  } catch (e: any) {
+    return { error: e?.message || 'Erreur suppression' };
   }
+}
+
+export interface CloudEntrepriseRecord {
+  id: string;
+  raison_sociale: string;
+  gerant_nom?: string | null;
+  telephone?: string | null;
+  email?: string | null;
+  adresse?: string | null;
+  ninea?: string | null;
+  devise?: string | null;
+  date_inscription?: string | null;
+  statut_abonnement: 'actif' | 'essai' | 'pause' | 'suspendu' | 'impaye';
+  plan: string;
+  date_debut_abonnement?: string | null;
+  date_fin_abonnement?: string | null;
+  statut_paiement: 'paye' | 'en_attente' | 'impaye';
+  montant_abonnement: number;
+  updated_at?: string | null;
+  settings?: Record<string, any> | null;
+}
+
+export async function fetchAllEntreprisesFromSupabase(): Promise<{
+  ok: boolean;
+  entreprises: CloudEntrepriseRecord[];
+  needsMigration?: boolean;
+  error?: string;
+}> {
+  if (!isSupabaseConfigured || !supabase) {
+    return { ok: false, entreprises: [], error: 'Supabase non configuré.' };
+  }
+
+  try {
+    const { data, error } = await supabase
+      .from('fox_entreprises')
+      .select('*')
+      .order('updated_at', { ascending: false });
+
+    if (error) {
+      return { ok: false, entreprises: [], error: error.message };
+    }
+
+    const rows = data || [];
+    const needsMigration =
+      rows.length > 0 && !Object.prototype.hasOwnProperty.call(rows[0], 'statut_abonnement');
+
+    const entreprises: CloudEntrepriseRecord[] = rows.map((row: any) => ({
+      id: row.id,
+      raison_sociale: row.raison_sociale || row.settings?.raisonSociale || 'Atelier sans nom',
+      gerant_nom: row.gerant_nom || null,
+      telephone: row.telephone || row.settings?.telephone || null,
+      email: row.email || row.settings?.emailAtelier || null,
+      adresse: row.adresse || row.settings?.adresse || null,
+      ninea: row.ninea || null,
+      devise: row.devise || 'FCFA',
+      date_inscription:
+        row.date_inscription ||
+        (row.updated_at ? String(row.updated_at).slice(0, 10) : null),
+      statut_abonnement: (row.statut_abonnement || 'essai') as CloudEntrepriseRecord['statut_abonnement'],
+      plan: row.plan || 'essai',
+      date_debut_abonnement: row.date_debut_abonnement || null,
+      date_fin_abonnement: row.date_fin_abonnement || null,
+      statut_paiement: (row.statut_paiement || 'en_attente') as CloudEntrepriseRecord['statut_paiement'],
+      montant_abonnement: Number(row.montant_abonnement || 0),
+      updated_at: row.updated_at || null,
+      settings: row.settings || null,
+    }));
+
+    return { ok: true, entreprises, needsMigration };
+  } catch (e: any) {
+    return { ok: false, entreprises: [], error: e?.message || 'Erreur réseau' };
+  }
+}
+
+export async function fetchEntrepriseSubscriptionStatus(tenantId: string): Promise<{
+  found: boolean;
+  statut?: string;
+  dateFin?: string | null;
+  plan?: string;
+  statutPaiement?: string;
+} | null> {
+  if (!isSupabaseConfigured || !supabase || !tenantId) return null;
+  try {
+    const { data, error } = await supabase
+      .from('fox_entreprises')
+      .select('*')
+      .eq('id', tenantId)
+      .maybeSingle();
+
+    if (error || !data) {
+      return error ? null : { found: false };
+    }
+
+    return {
+      found: true,
+      statut: data.statut_abonnement || undefined,
+      dateFin: data.date_fin_abonnement || null,
+      plan: data.plan || undefined,
+      statutPaiement: data.statut_paiement || undefined,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function updateEntrepriseSubscriptionInSupabase(
+  tenantId: string,
+  patch: {
+    statut_abonnement?: string;
+    plan?: string;
+    date_debut_abonnement?: string;
+    date_fin_abonnement?: string;
+    statut_paiement?: string;
+    montant_abonnement?: number;
+    gerant_nom?: string;
+  }
+): Promise<{ ok: boolean; needsMigration?: boolean; message: string }> {
+  if (!isSupabaseConfigured || !supabase) {
+    return { ok: false, message: 'Supabase non configuré.' };
+  }
+
+  try {
+    const { error } = await supabase
+      .from('fox_entreprises')
+      .update({
+        ...patch,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', tenantId);
+
+    if (error) {
+      if (isMissingColumnError(error)) {
+        return {
+          ok: false,
+          needsMigration: true,
+          message:
+            "Colonnes d'abonnement manquantes dans Supabase : exécutez le script SQL Super Admin.",
+        };
+      }
+      return { ok: false, message: error.message };
+    }
+
+    return { ok: true, message: 'Abonnement mis à jour dans Supabase.' };
+  } catch (e: any) {
+    return { ok: false, message: e?.message || 'Erreur réseau' };
+  }
+}
+
+export async function deleteEntrepriseCompletelyFromSupabase(
+  tenantId: string
+): Promise<{ ok: boolean; message: string }> {
+  if (!isSupabaseConfigured || !supabase) {
+    return { ok: true, message: 'Entreprise supprimée en local.' };
+  }
+  const res = await clearTenantInSupabase(tenantId);
+  if (res.error) {
+    return { ok: false, message: res.error };
+  }
+  return {
+    ok: true,
+    message: 'Entreprise et toutes ses données associées supprimées de Supabase.',
+  };
 }
