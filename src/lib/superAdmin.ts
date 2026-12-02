@@ -1,5 +1,6 @@
 export const SUPER_ADMIN_EMAIL = 'khay.sarr93@gmail.com';
-export const SUPPORT_WHATSAPP_NUMBER = '+221770000000';
+export const SUPPORT_WHATSAPP_NUMBER = '+221784904698';
+export const SUPPORT_PHONE_DISPLAY = '+221 78 490 46 98';
 
 export function isSuperAdminEmail(email?: string | null): boolean {
   return Boolean(email && email.trim().toLowerCase() === SUPER_ADMIN_EMAIL);

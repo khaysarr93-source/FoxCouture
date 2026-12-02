@@ -2,7 +2,11 @@ import React, { useState } from 'react';
 import { Lock, LogOut, Mail, MessageCircle, RefreshCw } from 'lucide-react';
 import FoxLogo from './FoxLogo';
 import { buildWhatsAppLink } from '../lib/whatsapp';
-import { SUPER_ADMIN_EMAIL, SUPPORT_WHATSAPP_NUMBER } from '../lib/superAdmin';
+import {
+  SUPER_ADMIN_EMAIL,
+  SUPPORT_PHONE_DISPLAY,
+  SUPPORT_WHATSAPP_NUMBER,
+} from '../lib/superAdmin';
 
 interface SubscriptionBlockedScreenProps {
   atelierNom: string;
@@ -72,7 +76,16 @@ export default function SubscriptionBlockedScreen({
             </div>
           )}
           <div className="flex justify-between gap-2">
-            <span className="text-stone-500 dark:text-stone-400">Contact support</span>
+            <span className="text-stone-500 dark:text-stone-400">Téléphone / WhatsApp</span>
+            <a
+              href={`tel:${SUPPORT_WHATSAPP_NUMBER}`}
+              className="font-bold text-[#191716] dark:text-[#F5F0EA] tabular hover:text-[#F05A22]"
+            >
+              {SUPPORT_PHONE_DISPLAY}
+            </a>
+          </div>
+          <div className="flex justify-between gap-2">
+            <span className="text-stone-500 dark:text-stone-400">Email support</span>
             <span className="font-semibold text-[#F05A22]">{SUPER_ADMIN_EMAIL}</span>
           </div>
         </div>

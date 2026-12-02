@@ -12,6 +12,7 @@ import {
   Menu,
   MessageCircle,
   Moon,
+  Phone,
   Ruler,
   Scissors,
   ShieldCheck,
@@ -30,7 +31,11 @@ import {
   LandingPlanId,
 } from '../lib/pricingPlans';
 import { buildWhatsAppLink } from '../lib/whatsapp';
-import { SUPER_ADMIN_EMAIL, SUPPORT_WHATSAPP_NUMBER } from '../lib/superAdmin';
+import {
+  SUPER_ADMIN_EMAIL,
+  SUPPORT_PHONE_DISPLAY,
+  SUPPORT_WHATSAPP_NUMBER,
+} from '../lib/superAdmin';
 
 interface LandingPageProps {
   onGoToLogin: () => void;
@@ -848,7 +853,14 @@ export default function LandingPage({
               <p className="font-extrabold uppercase tracking-wider text-stone-400 text-[10px]">
                 Contact & Support
               </p>
-              <div className="space-y-2">
+              <div className="space-y-2.5">
+                <a
+                  href={`tel:${SUPPORT_WHATSAPP_NUMBER}`}
+                  className="flex items-center gap-2 text-stone-200 hover:text-white font-bold tabular"
+                >
+                  <Phone className="w-4 h-4 text-[#F05A22]" />
+                  <span>{SUPPORT_PHONE_DISPLAY}</span>
+                </a>
                 <a
                   href={`mailto:${SUPER_ADMIN_EMAIL}`}
                   className="flex items-center gap-2 text-stone-300 hover:text-white"
@@ -863,7 +875,7 @@ export default function LandingPage({
                   className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#25D366]/15 border border-[#25D366]/30 text-[#6EE7B7] font-bold hover:bg-[#25D366]/25 transition"
                 >
                   <MessageCircle className="w-4 h-4" />
-                  <span>Discuter sur WhatsApp</span>
+                  <span>WhatsApp ({SUPPORT_PHONE_DISPLAY})</span>
                 </a>
               </div>
             </div>
