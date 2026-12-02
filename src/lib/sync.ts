@@ -212,7 +212,9 @@ GRANT ALL ON TABLE public.fox_tissus TO anon, authenticated;
 GRANT ALL ON TABLE public.fox_fournisseurs TO anon, authenticated;
 GRANT ALL ON TABLE public.fox_employes TO anon, authenticated;
 GRANT ALL ON TABLE public.fox_rendez_vous TO anon, authenticated;
-GRANT ALL ON TABLE public.fox_factures TO anon, authenticated;`;
+GRANT ALL ON TABLE public.fox_factures TO anon, authenticated;
+
+NOTIFY pgrst, 'reload schema';`;
 
 export interface TenantCloudSnapshot {
   settings: AppSettings;
@@ -317,8 +319,24 @@ export async function loadTenantFromSupabase(tenantId: string): Promise<
   if (!isSupabaseConfigured || !supabase) return { status: 'not_configured' };
 
   try {
+    // Pré-vérification sur fox_entreprises pour éviter 9 requêtes 404 en parallèle avant l'exécution du SQL
+    const entrepriseRes = await supabase
+      .from('fox_entreprises')
+      .select('*')
+      .eq('id', tenantId)
+      .maybeSingle();
+
+    if (entrepriseRes.error) {
+      if (isMissingTableError(entrepriseRes.error)) {
+        return { status: 'needs_sql' };
+      }
+      return {
+        status: 'error',
+        error: entrepriseRes.error.message || 'Erreur de lecture Supabase',
+      };
+    }
+
     const [
-      entrepriseRes,
       clientsRes,
       mesuresRes,
       commandesRes,
@@ -328,7 +346,6 @@ export async function loadTenantFromSupabase(tenantId: string): Promise<
       rdvRes,
       facturesRes,
     ] = await Promise.all([
-      supabase.from('fox_entreprises').select('*').eq('id', tenantId).maybeSingle(),
       supabase.from('fox_clients').select('*').eq('tenant_id', tenantId),
       supabase.from('fox_mesures').select('*').eq('tenant_id', tenantId),
       supabase.from('fox_commandes').select('*').eq('tenant_id', tenantId),
@@ -340,7 +357,6 @@ export async function loadTenantFromSupabase(tenantId: string): Promise<
     ]);
 
     const firstError =
-      entrepriseRes.error ||
       clientsRes.error ||
       mesuresRes.error ||
       commandesRes.error ||

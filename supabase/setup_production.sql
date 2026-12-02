@@ -192,3 +192,6 @@ GRANT ALL ON TABLE public.fox_fournisseurs TO anon, authenticated;
 GRANT ALL ON TABLE public.fox_employes TO anon, authenticated;
 GRANT ALL ON TABLE public.fox_rendez_vous TO anon, authenticated;
 GRANT ALL ON TABLE public.fox_factures TO anon, authenticated;
+
+-- Rafraîchir le cache PostgREST immédiatement après création des tables
+NOTIFY pgrst, 'reload schema';
